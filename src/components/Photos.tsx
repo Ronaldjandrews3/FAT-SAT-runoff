@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { Camera, Trash } from 'lucide-react'
 import { deletePhoto, savePhoto, usePhoto } from '../store/photos'
 import { attachPhoto, detachPhoto, type PhotoTarget } from '../store/actions'
+import { useStore } from '../store/store'
+import { photoIdsOf } from '../lib/transfer'
 import { Dialog } from './ui'
 import { toast } from './toast'
 
@@ -83,7 +85,9 @@ export function Photos({ runoffId, target, photoIds, readOnly }: Props) {
               ? undefined
               : () => {
                   detachPhoto(runoffId, target, open)
-                  void deletePhoto(open)
+                  // An SAT carries its FAT's punch photos and an imported copy shares the original's,
+                  // so the stored image is deleted only once no runoff refers to it.
+                  if (!useStore.getState().runoffs.some((r) => photoIdsOf(r).includes(open))) void deletePhoto(open)
                   setOpen(undefined)
                 }
           }

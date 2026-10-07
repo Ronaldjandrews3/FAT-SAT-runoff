@@ -1,5 +1,6 @@
 import type { RunoffKind, Section, StudyMetric, Targets, TestItem } from './types'
 import { uid } from './id'
+import { withinLimits } from './stats'
 
 interface ItemBlueprint {
   title: string
@@ -316,7 +317,10 @@ export function buildProtocol(kind: RunoffKind, sectionCodes: string[], targets:
   return LIBRARY[kind].filter((b) => sectionCodes.includes(b.code)).map((b) => buildSection(b, targets))
 }
 
-/** Keeps performance limits in step with the targets after the targets change. */
+/**
+ * Keeps performance limits in step with the targets after the targets change, and re-checks
+ * any result that came from a measured value so a pass never sits outside its new limit.
+ */
 export function applyTargetsToSections(sections: Section[], targets: Targets): void {
   const limits: Record<StudyMetric, { min?: number; max?: number }> = {
     cycleTime: { max: targets.cycleTime },
@@ -327,7 +331,12 @@ export function applyTargetsToSections(sections: Section[], targets: Targets): v
   }
   for (const s of sections) {
     for (const item of s.items) {
-      if (item.metric && item.measure) Object.assign(item.measure, limits[item.metric])
+      if (!item.metric || !item.measure) continue
+      Object.assign(item.measure, limits[item.metric])
+      const v = item.measure.value
+      if (v !== null && v !== undefined && (item.status === 'pass' || item.status === 'fail')) {
+        item.status = withinLimits(v, item.measure.min, item.measure.max) ? 'pass' : 'fail'
+      }
     }
   }
 }

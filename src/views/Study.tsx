@@ -17,35 +17,48 @@ const CATEGORIES: DowntimeCategory[] = ['Equipment', 'Material', 'Operator', 'Up
 // Stopwatch state survives switching tabs while a run is being timed.
 const watches = new Map<string, { lapStart: number; session: number }>()
 
+/** Mouse clicks must not leave focus on a stopwatch button, or the next Space press would click it again. */
+const keepFocus = (e: React.MouseEvent) => e.preventDefault()
+
 function Stopwatch({ r, locked }: { r: Runoff; locked: boolean }) {
   const [watch, setWatch] = useState(() => watches.get(r.id))
   const [now, setNow] = useState(() => Date.now())
   const last = r.study.cycles[r.study.cycles.length - 1]
+  // A signed runoff takes no more cycles, even from a stopwatch started before sign-off.
+  const running = locked ? undefined : watch
 
   useEffect(() => {
-    if (!watch) return
+    if (locked) watches.delete(r.id)
+  }, [locked, r.id])
+
+  useEffect(() => {
+    if (!running) return
     const t = setInterval(() => setNow(Date.now()), 100)
     return () => clearInterval(t)
-  }, [watch])
+  }, [running])
 
   const start = () => {
-    const w = { lapStart: Date.now(), session: 0 }
+    if (locked) return
+    const t = Date.now()
+    const w = { lapStart: t, session: 0 }
     watches.set(r.id, w)
     setWatch(w)
+    setNow(t)
   }
   const stop = () => {
     watches.delete(r.id)
     setWatch(undefined)
   }
   const lap = (good: boolean) => {
-    if (!watch) return
+    if (!running) return
     const t = Date.now()
-    const seconds = (t - watch.lapStart) / 1000
+    const seconds = (t - running.lapStart) / 1000
     if (seconds < 0.3) return
     addCycles(r.id, [seconds], good)
-    const w = { lapStart: t, session: watch.session + 1 }
+    const w = { lapStart: t, session: running.session + 1 }
     watches.set(r.id, w)
     setWatch(w)
+    setNow(t)
   }
 
   useEffect(() => {
@@ -54,17 +67,17 @@ function Stopwatch({ r, locked }: { r: Runoff; locked: boolean }) {
       if ((e.target as HTMLElement).closest('input, textarea, select, button, [role=dialog]')) return
       if (e.code === 'Space') {
         e.preventDefault()
-        if (watch) lap(true)
+        if (running) lap(true)
         else start()
-      } else if (watch && e.key.toLowerCase() === 'r') lap(false)
-      else if (watch && e.key === 'Escape') stop()
+      } else if (running && e.key.toLowerCase() === 'r') lap(false)
+      else if (running && e.key === 'Escape') stop()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   })
 
-  const elapsed = watch ? (now - watch.lapStart) / 1000 : 0
-  const over = watch && elapsed > r.targets.cycleTime
+  const elapsed = running ? Math.max(0, (now - running.lapStart) / 1000) : 0
+  const over = running && elapsed > r.targets.cycleTime
 
   return (
     <section className="panel panel-pad stopwatch">
@@ -75,24 +88,24 @@ function Stopwatch({ r, locked }: { r: Runoff; locked: boolean }) {
       </div>
       <div className="clock" style={{ color: over ? 'var(--warn-text)' : undefined }} aria-live="off">{fmtClock(elapsed)}</div>
       <div className="clock-sub">
-        <span>{watch ? `${watch.session} logged this session` : 'Start when the cell begins a cycle'}</span>
+        <span>{running ? `${running.session} logged this session` : locked ? 'Signed off: the cycle study is locked' : 'Start when the cell begins a cycle'}</span>
         <span>{last ? `Last ${fmtNum(last.seconds, 2)} s` : ''}</span>
       </div>
-      {!watch ? (
-        <button className="btn btn-primary lap-btn" onClick={start} disabled={locked}>
+      {!running ? (
+        <button className="btn btn-primary lap-btn" onMouseDown={keepFocus} onClick={start} disabled={locked}>
           <Play /> Start timing
         </button>
       ) : (
         <>
-          <button className="btn btn-primary lap-btn" onClick={() => lap(true)}>Log cycle</button>
+          <button className="btn btn-primary lap-btn" onMouseDown={keepFocus} onClick={() => lap(true)}>Log cycle</button>
           <div className="row">
-            <button className="btn grow" onClick={() => lap(false)}><X /> Log reject</button>
-            <button className="btn grow" onClick={stop}><Square /> Stop</button>
+            <button className="btn grow" onMouseDown={keepFocus} onClick={() => lap(false)}><X /> Log reject</button>
+            <button className="btn grow" onMouseDown={keepFocus} onClick={stop}><Square /> Stop</button>
           </div>
         </>
       )}
       <div className="shortcuts">
-        <span><span className="kbd">Space</span> {watch ? 'log cycle' : 'start'}</span>
+        <span><span className="kbd">Space</span> {running ? 'log cycle' : 'start'}</span>
         <span><span className="kbd">R</span> log reject</span>
         <span><span className="kbd">Esc</span> stop</span>
       </div>

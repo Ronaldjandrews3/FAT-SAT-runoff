@@ -15,17 +15,51 @@ const DISPOSITIONS: { id: Disposition; label: string }[] = [
   { id: 'rejected', label: 'Rejected' },
 ]
 
+interface SignerDetails {
+  name: string
+  title: string
+  company: string
+}
+
+/**
+ * The pad and the Sign button. It mounts fresh whenever a signature is removed or the
+ * runoff is reopened, so it can never offer to save a blank pad.
+ */
+function SignPad({ r, role, signer }: { r: Runoff; role: SignerRole; signer: SignerDetails }) {
+  const [empty, setEmpty] = useState(true)
+  const pad = useRef<SignaturePadHandle>(null)
+  const onChange = useCallback((e: boolean) => setEmpty(e), [])
+  const rule = r.signoff.disposition ? dispositionRule(r, r.signoff.disposition) : undefined
+  const ready = Boolean(rule?.allowed) && signer.name.trim() !== '' && !empty
+  return (
+    <>
+      <SignaturePad ref={pad} onChange={onChange} />
+      <div className="row-wrap">
+        <span className="hint grow">
+          {!rule ? 'Choose a disposition first.' : !rule.allowed ? rule.reason : `Signing confirms the disposition: ${DISPOSITIONS.find((d) => d.id === r.signoff.disposition)?.label}.`}
+        </span>
+        <button
+          className="btn btn-primary"
+          disabled={!ready}
+          onClick={() => {
+            if (!pad.current || pad.current.isEmpty()) return
+            sign(r.id, { role, name: signer.name.trim(), title: signer.title.trim(), company: signer.company.trim(), image: pad.current.toDataUrl() })
+            toast(`Signed by ${signer.name.trim()}`)
+          }}
+        >
+          Sign as {role.toLowerCase()}
+        </button>
+      </div>
+    </>
+  )
+}
+
 function SignatureBlock({ r, role }: { r: Runoff; role: SignerRole }) {
   const existing = r.signoff.signatures.find((s) => s.role === role)
   const fromTeam = r.team.find((p) => (role === 'Customer' ? p.company && p.company === r.cell.customer : p.company && p.company === r.cell.integrator))
   const [name, setName] = useState(fromTeam?.name ?? '')
   const [title, setTitle] = useState(fromTeam?.role.replace(/\s*\(witness\)/i, '') ?? '')
   const [company, setCompany] = useState(role === 'Customer' ? r.cell.customer : r.cell.integrator)
-  const [empty, setEmpty] = useState(true)
-  const pad = useRef<SignaturePadHandle>(null)
-  const onChange = useCallback((e: boolean) => setEmpty(e), [])
-  const rule = r.signoff.disposition ? dispositionRule(r, r.signoff.disposition) : undefined
-  const ready = Boolean(rule?.allowed) && name.trim() && !empty
   const locked = isLocked(r)
 
   return (
@@ -52,22 +86,7 @@ function SignatureBlock({ r, role }: { r: Runoff; role: SignerRole }) {
               <Field label="Title"><input id={`sig-title-${role}`} className="input" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
               <Field label="Company" className="span-2"><input id={`sig-company-${role}`} className="input" value={company} onChange={(e) => setCompany(e.target.value)} /></Field>
             </div>
-            <SignaturePad ref={pad} onChange={onChange} />
-            <div className="row-wrap">
-              <span className="hint grow">
-                {!rule ? 'Choose a disposition first.' : !rule.allowed ? rule.reason : `Signing confirms the disposition: ${DISPOSITIONS.find((d) => d.id === r.signoff.disposition)?.label}.`}
-              </span>
-              <button
-                className="btn btn-primary"
-                disabled={!ready}
-                onClick={() => {
-                  sign(r.id, { role, name: name.trim(), title: title.trim(), company: company.trim(), image: pad.current?.toDataUrl() ?? '' })
-                  toast(`Signed by ${name.trim()}`)
-                }}
-              >
-                Sign as {role.toLowerCase()}
-              </button>
-            </div>
+            <SignPad r={r} role={role} signer={{ name, title, company }} />
           </>
         )}
       </div>
@@ -113,6 +132,8 @@ export function Signoff({ r }: { r: Runoff }) {
   const open = punchCounts(r.punch)
   const choice = r.signoff.disposition
   const commentsRequired = choice === 'accepted-exceptions' || choice === 'rejected'
+  // What was signed cannot change under the first signer: remove the signature to edit it.
+  const frozen = locked || r.signoff.signatures.length > 0
 
   return (
     <div className="signoff">
@@ -134,7 +155,7 @@ export function Signoff({ r }: { r: Runoff }) {
                     className="disposition"
                     role="radio"
                     aria-checked={choice === d.id}
-                    disabled={locked || (!rule.allowed && choice !== d.id)}
+                    disabled={frozen || (!rule.allowed && choice !== d.id)}
                     onClick={() => setSignoffDraft(r.id, { disposition: d.id, comments })}
                   >
                     <span className="radio" />
@@ -149,13 +170,14 @@ export function Signoff({ r }: { r: Runoff }) {
                 id="signoff-comments"
                 className="textarea"
                 value={comments}
-                disabled={locked}
+                disabled={frozen}
                 onChange={(e) => setComments(e.target.value)}
                 onBlur={() => comments !== r.signoff.comments && setSignoffDraft(r.id, { disposition: choice, comments })}
                 placeholder={choice === 'rejected' ? 'What must change before the runoff is repeated' : `Conditions of acceptance, e.g. open B items (${open.B}) closed before ${r.kind === 'FAT' ? 'SAT' : 'final payment'}`}
               />
             </Field>
             {commentsRequired && !comments.trim() && !locked && <p className="error-text">Record the conditions before signing.</p>}
+            {frozen && !locked && <p className="hint">Signed by one party. Remove that signature to change the disposition or conditions.</p>}
           </div>
         </section>
 

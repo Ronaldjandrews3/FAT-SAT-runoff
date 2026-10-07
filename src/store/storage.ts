@@ -1,4 +1,4 @@
-import { createStore, get, set, del, type UseStore } from 'idb-keyval'
+import { createStore, del, get, getMany, keys, set, type UseStore } from 'idb-keyval'
 
 /**
  * Thin IndexedDB wrapper. Everything stays on this device so the app works on a shop
@@ -7,7 +7,10 @@ import { createStore, get, set, del, type UseStore } from 'idb-keyval'
  */
 let db: UseStore | null = null
 const memory = new Map<string, unknown>()
+/** False once IndexedDB cannot be opened or read: the session runs from memory. */
 let available = true
+/** True once a write failed (for example, storage is full). Reads keep working so nothing already saved disappears. */
+let writeFailed = false
 
 function store(): UseStore | null {
   if (!available) return null
@@ -32,14 +35,30 @@ export async function readKey<T>(key: string): Promise<T | undefined> {
   }
 }
 
+/** Reads every value whose key starts with the prefix. */
+export async function readPrefix<T>(prefix: string): Promise<T[]> {
+  const fromMemory = () => [...memory.entries()].filter(([k]) => k.startsWith(prefix)).map(([, v]) => v as T)
+  const s = store()
+  if (!s) return fromMemory()
+  try {
+    const matching = (await keys(s)).filter((k): k is string => typeof k === 'string' && k.startsWith(prefix))
+    return (await getMany<T>(matching, s)).filter((v): v is T => v !== undefined)
+  } catch {
+    available = false
+    return fromMemory()
+  }
+}
+
+/** Writes a value. Rejects when the device refuses the write, so callers can tell the user. */
 export async function writeKey(key: string, value: unknown): Promise<void> {
   memory.set(key, value)
   const s = store()
   if (!s) return
   try {
     await set(key, value, s)
-  } catch {
-    available = false
+  } catch (e) {
+    writeFailed = true
+    throw e
   }
 }
 
@@ -49,9 +68,10 @@ export async function deleteKey(key: string): Promise<void> {
   if (!s) return
   try {
     await del(key, s)
-  } catch {
-    available = false
+  } catch (e) {
+    writeFailed = true
+    throw e
   }
 }
 
-export const storageAvailable = (): boolean => available
+export const storageAvailable = (): boolean => available && !writeFailed

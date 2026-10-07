@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Ban, Check, Plus, Trash, X } from 'lucide-react'
 import type { ItemStatus, Runoff, Section, TestItem } from '../lib/types'
 import { countItems, isLocked } from '../lib/readiness'
 import { metricValue, studyResult, withinLimits } from '../lib/stats'
-import { fmtDateTime, fmtNum, punchCode } from '../lib/format'
+import { fmtDateTime, fmtTrim, punchCode } from '../lib/format'
 import { addItem, addSection, removeItem, setItemStatus, setMeasuredValue, updateItem } from '../store/actions'
 import { navigate, runoffPath } from '../router'
 import { Photos } from '../components/Photos'
@@ -14,9 +14,9 @@ type Filter = 'all' | 'pending' | 'fail'
 
 function limitText(m: NonNullable<TestItem['measure']>): string {
   const { min, max, unit } = m
-  if (min !== undefined && max !== undefined) return `${fmtNum(min, 2).replace(/\.?0+$/, '')}–${fmtNum(max, 2).replace(/\.?0+$/, '')} ${unit}`
-  if (max !== undefined) return `≤ ${fmtNum(max, 2).replace(/\.?0+$/, '')} ${unit}`
-  if (min !== undefined) return `≥ ${fmtNum(min, 2).replace(/\.?0+$/, '')} ${unit}`
+  if (min !== undefined && max !== undefined) return `${fmtTrim(min)}–${fmtTrim(max)} ${unit}`
+  if (max !== undefined) return `≤ ${fmtTrim(max)} ${unit}`
+  if (min !== undefined) return `≥ ${fmtTrim(min)} ${unit}`
   return unit
 }
 
@@ -58,13 +58,23 @@ function CommitText({ value, onCommit, disabled, placeholder, id }: { value: str
   )
 }
 
-function MeasureInput({ r, item, disabled }: { r: Runoff; item: TestItem; disabled: boolean }) {
+/**
+ * A study figure stored at 3 decimals, rounded toward failing so a value just outside the
+ * limit (84.996% against ≥ 85%) never rounds into a pass that the Study tab and report show as a miss.
+ */
+function studyValue(v: number, m: NonNullable<TestItem['measure']>): number {
+  if (m.max !== undefined) return Math.ceil(v * 1000 - 1e-9) / 1000
+  if (m.min !== undefined) return Math.floor(v * 1000 + 1e-9) / 1000
+  return Math.round(v * 1000) / 1000
+}
+
+function MeasureInput({ r, item, disabled, witness }: { r: Runoff; item: TestItem; disabled: boolean; witness: string }) {
   const m = item.measure!
   const [draft, setDraft] = useState(m.value === null || m.value === undefined ? '' : String(m.value))
   const commit = () => {
     const v = draft.trim() === '' ? null : Number(draft)
     if (v !== null && !Number.isFinite(v)) return
-    if (v !== (m.value ?? null)) setMeasuredValue(r.id, item.id, v)
+    if (v !== (m.value ?? null)) setMeasuredValue(r.id, item.id, v, witness || undefined)
   }
   const fromStudy = item.metric ? metricValue(studyResult(r.study, r.targets), item.metric) : null
   return (
@@ -89,8 +99,8 @@ function MeasureInput({ r, item, disabled }: { r: Runoff; item: TestItem; disabl
         <span className="limits">Limit {limitText(m)}</span>
       </div>
       {fromStudy !== null && !disabled && (
-        <button className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setMeasuredValue(r.id, item.id, Math.round(fromStudy * 10) / 10)}>
-          Use cycle study result ({fmtNum(fromStudy, 1)} {m.unit})
+        <button className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setMeasuredValue(r.id, item.id, studyValue(fromStudy, m), witness || undefined)}>
+          Use cycle study result ({fmtTrim(studyValue(fromStudy, m), 3)} {m.unit})
         </button>
       )}
       {(m.min !== undefined || m.max !== undefined) && <small className="hint">The result follows the value when it is inside or outside the limit. You can still override it.</small>}
@@ -116,8 +126,13 @@ function Item({ r, item, active, open, locked, witness, onActivate, onToggle, on
   const hasValue = m && m.value !== null && m.value !== undefined
   const out = hasValue && !withinLimits(m.value as number, m.min, m.max)
 
+  // The status when the press began. Typing a value and then clicking Pass blurs the input first,
+  // which already records a pass; toggling against that would reset the item to pending.
+  const pressed = useRef<ItemStatus | undefined>(undefined)
   const set = (s: ItemStatus) => {
-    setItemStatus(r.id, item.id, item.status === s ? 'pending' : s, item.status === s ? undefined : witness || undefined)
+    const current = pressed.current ?? item.status
+    pressed.current = undefined
+    setItemStatus(r.id, item.id, current === s ? 'pending' : s, current === s ? undefined : witness || undefined)
   }
 
   return (
@@ -127,7 +142,7 @@ function Item({ r, item, active, open, locked, witness, onActivate, onToggle, on
         <button className="item-main" onClick={onToggle} aria-expanded={open}>
           <span className="item-title">{item.title}</span>
           <span className="item-sub">
-            {hasValue && <span className={`measured${out ? ' out' : ''}`}>{fmtNum(m.value, 2).replace(/\.?0+$/, '')} {m.unit}</span>}
+            {hasValue && <span className={`measured${out ? ' out' : ''}`}>{fmtTrim(m.value, 3)} {m.unit}</span>}
             {m && !hasValue && <span className="limits">{limitText(m)}</span>}
             {item.status !== 'pending' && item.executedAt && <span>{item.witness ? `${item.witness} · ` : ''}{fmtDateTime(item.executedAt)}</span>}
             {item.notes && <span>Note</span>}
@@ -138,7 +153,7 @@ function Item({ r, item, active, open, locked, witness, onActivate, onToggle, on
             {item.status === 'fail' && linked.length === 0 && <span style={{ color: 'var(--fail-text)', fontWeight: 600 }}>Needs a punch item</span>}
           </span>
         </button>
-        <div className="result" role="group" aria-label={`Result for ${item.code}`}>
+        <div className="result" role="group" aria-label={`Result for ${item.code}`} onPointerDown={() => (pressed.current = item.status)}>
           <button onClick={() => set('pass')} data-on={item.status === 'pass' ? 'pass' : undefined} aria-pressed={item.status === 'pass'} disabled={locked} title="Pass (P)">
             <Check /> Pass
           </button>
@@ -171,7 +186,7 @@ function Item({ r, item, active, open, locked, witness, onActivate, onToggle, on
                   )}
                 </>
               )}
-              {m && <div className="full"><MeasureInput key={String(m.value)} r={r} item={item} disabled={locked} /></div>}
+              {m && <div className="full"><MeasureInput key={String(m.value)} r={r} item={item} disabled={locked} witness={witness} /></div>}
               <div className="full">
                 <Field label="Notes">
                   <CommitText key={item.notes} id={`n-${item.id}`} value={item.notes} disabled={locked} placeholder="Observations, readings, revision numbers" onCommit={(notes) => updateItem(r.id, item.id, { notes })} />
@@ -300,7 +315,7 @@ export function Protocol({ r, focus }: { r: Runoff; focus?: string }) {
         const status: ItemStatus = key === 'p' ? 'pass' : key === 'f' ? 'fail' : 'na'
         setItemStatus(r.id, item.id, item.status === status ? 'pending' : status, witness || undefined)
         if (status === 'pass' || status === 'na') move(1)
-      } else if (idx >= 0 && e.key === 'Enter') {
+      } else if (idx >= 0 && e.key === 'Enter' && !t.closest('button, a, [role=button], [role=menuitem]')) {
         const id = flat[idx].id
         setOpenIds((s) => {
           const n = new Set(s)

@@ -17,8 +17,9 @@ export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (empty: 
     if (!c) return
     const ratio = Math.max(window.devicePixelRatio || 1, 1)
     const rect = c.getBoundingClientRect()
-    c.width = Math.round(rect.width * ratio)
-    c.height = Math.round(rect.height * ratio)
+    // Fall back to a nominal size if the pad mounts before layout; pointer mapping below absorbs the difference.
+    c.width = Math.round((rect.width || 480) * ratio)
+    c.height = Math.round((rect.height || 150) * ratio)
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.scale(ratio, ratio)
@@ -27,10 +28,14 @@ export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (empty: 
     ctx.lineJoin = 'round'
     ctx.strokeStyle = '#1b2430'
 
+    // Drawing space is fixed at mount (bitmap / ratio). Map pointer positions into it so ink lands
+    // under the stylus and stays inside the image even after the pad is resized or the tablet rotates.
+    const drawW = c.width / ratio
+    const drawH = c.height / ratio
     let last: { x: number; y: number } | null = null
     const point = (e: PointerEvent) => {
       const r = c.getBoundingClientRect()
-      return { x: e.clientX - r.left, y: e.clientY - r.top }
+      return { x: ((e.clientX - r.left) * drawW) / (r.width || drawW), y: ((e.clientY - r.top) * drawH) / (r.height || drawH) }
     }
     const down = (e: PointerEvent) => {
       c.setPointerCapture(e.pointerId)

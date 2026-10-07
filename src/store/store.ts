@@ -2,17 +2,19 @@ import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import type { Runoff } from '../lib/types'
 import { nowIso } from '../lib/id'
-import { readKey, writeKey } from './storage'
+import { deleteKey, readKey, readPrefix, storageAvailable, writeKey } from './storage'
 
-const KEY = 'runoffs:v1'
-
-interface Persisted {
-  runoffs: Runoff[]
-}
+/** Each runoff is stored under its own key, so a save only touches the runoffs that changed. */
+const runoffKey = (id: string) => `runoff:${id}`
+const INIT_KEY = 'meta:initialized'
+/** Storage format from before per-runoff keys; migrated on load. */
+const LEGACY_KEY = 'runoffs:v1'
 
 interface State {
   runoffs: Runoff[]
   hydrated: boolean
+  /** False when this device is refusing to save (blocked or full storage). */
+  storageOk: boolean
 }
 
 interface Actions {
@@ -30,9 +32,10 @@ export const useStore = create<State & Actions>()(
   immer((set) => ({
     runoffs: [],
     hydrated: false,
+    storageOk: true,
     add: (r) =>
       set((s) => {
-        s.runoffs.unshift(r)
+        s.runoffs = [r, ...s.runoffs.filter((x) => x.id !== r.id)]
       }),
     remove: (id) =>
       set((s) => {
@@ -57,23 +60,91 @@ export const useStore = create<State & Actions>()(
 export const useRunoff = (id: string | undefined): Runoff | undefined =>
   useStore((s) => (id ? s.runoffs.find((r) => r.id === id) : undefined))
 
-let timer: ReturnType<typeof setTimeout> | undefined
-let pending: Runoff[] | undefined
+// ---------- Persistence ----------
 
-function flush() {
+const dirty = new Set<string>()
+const deleted = new Set<string>()
+let timer: ReturnType<typeof setTimeout> | undefined
+let applyingRemote = false
+
+/** Lets other open tabs of the app pick up saved changes instead of overwriting them later. Opened by hydrate(). */
+let channel: BroadcastChannel | undefined
+
+interface SavedMessage {
+  changed: string[]
+  deleted: string[]
+}
+
+function markFailed() {
+  if (useStore.getState().storageOk) useStore.setState({ storageOk: false })
+}
+
+/** Writes pending changes now. Exported for tests; the app flushes on a short debounce and when the page hides. */
+export async function flush(): Promise<void> {
   if (timer) clearTimeout(timer)
   timer = undefined
-  if (pending) {
-    const runoffs = pending
-    pending = undefined
-    void writeKey(KEY, { runoffs } satisfies Persisted)
+  if (dirty.size === 0 && deleted.size === 0) return
+  const byId = new Map(useStore.getState().runoffs.map((r) => [r.id, r]))
+  const changed = [...dirty]
+  const removed = [...deleted]
+  dirty.clear()
+  deleted.clear()
+  try {
+    await Promise.all([
+      ...changed.map((id) => {
+        const r = byId.get(id)
+        return r ? writeKey(runoffKey(id), r) : Promise.resolve()
+      }),
+      ...removed.map((id) => deleteKey(runoffKey(id))),
+    ])
+    channel?.postMessage({ changed, deleted: removed } satisfies SavedMessage)
+  } catch {
+    markFailed()
   }
 }
 
-function schedule(runoffs: Runoff[]) {
-  pending = runoffs
+function schedule() {
   if (timer) clearTimeout(timer)
-  timer = setTimeout(flush, 300)
+  timer = setTimeout(() => void flush(), 300)
+}
+
+/** Records which runoffs changed, using immer's structural sharing: an untouched runoff keeps its object identity. */
+function track(next: Runoff[], prev: Runoff[]) {
+  if (applyingRemote) return
+  const before = new Map(prev.map((r) => [r.id, r]))
+  for (const r of next) {
+    if (before.get(r.id) !== r) {
+      dirty.add(r.id)
+      deleted.delete(r.id)
+    }
+    before.delete(r.id)
+  }
+  for (const id of before.keys()) {
+    deleted.add(id)
+    dirty.delete(id)
+  }
+  if (dirty.size || deleted.size) schedule()
+}
+
+async function applyRemote(msg: SavedMessage) {
+  const incoming = await Promise.all(msg.changed.map((id) => readKey<Runoff>(runoffKey(id))))
+  const current = useStore.getState().runoffs
+  const byId = new Map(current.map((r) => [r.id, r]))
+  let next = current.filter((r) => !msg.deleted.includes(r.id) || dirty.has(r.id))
+  for (const r of incoming) {
+    if (!r) continue
+    const mine = byId.get(r.id)
+    // A runoff edited here too keeps whichever version is newer.
+    if (mine && dirty.has(r.id) && mine.updatedAt >= r.updatedAt) continue
+    next = mine ? next.map((x) => (x.id === r.id ? r : x)) : [r, ...next]
+    dirty.delete(r.id)
+  }
+  applyingRemote = true
+  try {
+    useStore.setState({ runoffs: next })
+  } finally {
+    applyingRemote = false
+  }
 }
 
 /**
@@ -81,17 +152,44 @@ function schedule(runoffs: Runoff[]) {
  * runoffs so the app opens in a working state; they can be removed in one click.
  */
 export async function hydrate(seed: () => Runoff[]): Promise<void> {
-  const saved = await readKey<Persisted>(KEY)
-  const runoffs = saved?.runoffs ?? seed()
-  useStore.setState({ runoffs, hydrated: true })
-  if (!saved) schedule(runoffs)
+  const [stored, legacy, initialized] = await Promise.all([
+    readPrefix<Runoff>('runoff:'),
+    readKey<{ runoffs: Runoff[] }>(LEGACY_KEY),
+    readKey<boolean>(INIT_KEY),
+  ])
+  let runoffs = stored
+  const toWrite: Runoff[] = []
+  if (legacy?.runoffs) {
+    const have = new Set(runoffs.map((r) => r.id))
+    const migrated = legacy.runoffs.filter((r) => !have.has(r.id))
+    runoffs = [...runoffs, ...migrated]
+    toWrite.push(...migrated)
+  } else if (!initialized && runoffs.length === 0) {
+    runoffs = seed()
+    toWrite.push(...runoffs)
+  }
+
+  useStore.setState({ runoffs, hydrated: true, storageOk: storageAvailable() })
+
+  try {
+    await Promise.all(toWrite.map((r) => writeKey(runoffKey(r.id), r)))
+    if (!initialized) await writeKey(INIT_KEY, true)
+    if (legacy) await deleteKey(LEGACY_KEY)
+  } catch {
+    markFailed()
+  }
+
   useStore.subscribe((s, prev) => {
-    if (s.runoffs !== prev.runoffs) schedule(s.runoffs)
+    if (s.runoffs !== prev.runoffs) track(s.runoffs, prev.runoffs)
   })
+  if (typeof BroadcastChannel !== 'undefined') {
+    channel = new BroadcastChannel('cell-runoff')
+    channel.addEventListener('message', (e: MessageEvent<SavedMessage>) => void applyRemote(e.data))
+  }
   if (typeof window !== 'undefined') {
-    window.addEventListener('pagehide', flush)
+    window.addEventListener('pagehide', () => void flush())
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flush()
+      if (document.visibilityState === 'hidden') void flush()
     })
   }
 }

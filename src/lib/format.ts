@@ -19,6 +19,12 @@ export function fmtNum(n: number | null | undefined, digits = 1): string {
   return n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
+/** Up to `digits` decimals with no trailing zeros, in the viewer's locale (45, 0.04, 45,5). */
+export function fmtTrim(n: number | null | undefined, digits = 2): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return '—'
+  return n.toLocaleString(undefined, { maximumFractionDigits: digits })
+}
+
 export function fmtInt(n: number | null | undefined): string {
   return fmtNum(n, 0)
 }

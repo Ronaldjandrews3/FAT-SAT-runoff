@@ -1,6 +1,5 @@
 import { ChevronRight, Monitor, Moon, Sun } from 'lucide-react'
 import { useStore } from './store/store'
-import { storageAvailable } from './store/storage'
 import { navigate, useRoute } from './router'
 import { useTheme, type ThemeChoice } from './theme'
 import { BrandMark, KindBadge, Toasts } from './components/ui'
@@ -14,6 +13,7 @@ const THEME_LABEL: Record<ThemeChoice, string> = { system: 'Theme: system', ligh
 export function App() {
   const route = useRoute()
   const hydrated = useStore((s) => s.hydrated)
+  const storageOk = useStore((s) => s.storageOk)
   const current = useStore((s) => (route.name === 'runoff' ? s.runoffs.find((r) => r.id === route.id) : undefined))
   const [theme, setTheme] = useTheme()
   const ThemeIcon = theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor
@@ -45,8 +45,10 @@ export function App() {
           </button>
         </div>
       </header>
-      {hydrated && !storageAvailable() && (
-        <div className="storage-note">This browser is blocking local storage. Your work is kept only until you close this tab. Export runoffs to keep them.</div>
+      {hydrated && !storageOk && (
+        <div className="storage-note" role="alert">
+          This device is not saving changes right now: storage is blocked or full. Keep this tab open and export your runoffs to keep your work.
+        </div>
       )}
       <main className="page">
         {!hydrated ? null : route.name === 'new' ? <NewRunoff initialKind={route.kind} /> : route.name === 'runoff' ? <Workspace id={route.id} tab={route.tab} focus={route.focus} /> : <Dashboard />}

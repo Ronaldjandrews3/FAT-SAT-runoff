@@ -79,24 +79,35 @@ interface DialogProps {
   wide?: boolean
 }
 
+// Open dialogs, innermost last. Escape closes only the innermost, and the page scroll lock
+// is released when the last one closes.
+const dialogStack: HTMLElement[] = []
+
 export function Dialog({ title, description, onClose, children, footer, wide }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
   useEffect(() => {
+    closeRef.current = onClose
+  })
+  // Runs once per dialog, so a parent re-rendering while someone types never moves focus.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
     const prev = document.activeElement as HTMLElement | null
-    const first = ref.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button:not(.dialog-x)')
-    first?.focus()
+    el.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button:not(.dialog-x)')?.focus()
+    dialogStack.push(el)
+    if (dialogStack.length === 1) document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && dialogStack[dialogStack.length - 1] === el) closeRef.current()
     }
     document.addEventListener('keydown', onKey)
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = overflow
+      dialogStack.splice(dialogStack.indexOf(el), 1)
+      if (dialogStack.length === 0) document.body.style.overflow = ''
       prev?.focus?.()
     }
-  }, [onClose])
+  }, [])
   return createPortal(
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`dialog${wide ? ' dialog-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>

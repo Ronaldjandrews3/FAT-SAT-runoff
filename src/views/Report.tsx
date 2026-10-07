@@ -5,7 +5,7 @@ import { PHASE_LABEL, allItems, protocolCounts, punchCounts, runoffPhase } from 
 import { studyResult } from '../lib/stats'
 import { protocolCsv, punchCsv } from '../lib/csv'
 import { fileSlug } from '../lib/transfer'
-import { fmtDate, fmtDateTime, fmtNum, punchCode } from '../lib/format'
+import { fmtDate, fmtDateTime, fmtNum, fmtTrim, punchCode } from '../lib/format'
 import { CycleChart } from '../components/CycleChart'
 import { PhotoImg } from '../components/Photos'
 import { STATUS_LABEL } from '../lib/labels'
@@ -15,9 +15,7 @@ import { Nameplate } from './Overview'
 
 const RESULT_WORD: Record<ItemStatus, string> = { pass: 'Pass', fail: 'Fail', na: 'N/A', pending: 'Pending' }
 
-function trim(n: number | null | undefined, digits = 2): string {
-  return fmtNum(n, digits).replace(/\.?0+$/, '')
-}
+const trim = fmtTrim
 
 function Stamp({ r }: { r: Runoff }) {
   const phase = runoffPhase(r)

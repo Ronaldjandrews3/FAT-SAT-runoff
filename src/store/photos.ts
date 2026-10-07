@@ -1,23 +1,31 @@
 import { useEffect, useState } from 'react'
 import { uid } from '../lib/id'
 import { deleteKey, readKey, writeKey } from './storage'
+import { useStore } from './store'
 
 const cache = new Map<string, string>()
 const key = (id: string) => `photo:${id}`
+
+async function store(id: string, dataUrl: string): Promise<void> {
+  cache.set(id, dataUrl)
+  try {
+    await writeKey(key(id), dataUrl)
+  } catch {
+    cache.delete(id)
+    useStore.setState({ storageOk: false })
+    throw new Error('This device could not save the photo. Storage may be full: export and delete old runoffs to free space.')
+  }
+}
 
 /** Downscales a camera photo to at most 1600 px on its long edge and stores it as JPEG. */
 export async function savePhoto(file: File): Promise<string> {
   const dataUrl = await resize(file, 1600, 0.82)
   const id = uid()
-  cache.set(id, dataUrl)
-  await writeKey(key(id), dataUrl)
+  await store(id, dataUrl)
   return id
 }
 
-export async function putPhoto(id: string, dataUrl: string): Promise<void> {
-  cache.set(id, dataUrl)
-  await writeKey(key(id), dataUrl)
-}
+export const putPhoto = (id: string, dataUrl: string): Promise<void> => store(id, dataUrl)
 
 export async function loadPhoto(id: string): Promise<string | undefined> {
   const hit = cache.get(id)
@@ -27,9 +35,10 @@ export async function loadPhoto(id: string): Promise<string | undefined> {
   return v
 }
 
+/** Deletes a stored photo. A failed delete only leaves an unused image behind, so it is not reported. */
 export async function deletePhoto(id: string): Promise<void> {
   cache.delete(id)
-  await deleteKey(key(id))
+  await deleteKey(key(id)).catch(() => {})
 }
 
 export function usePhoto(id: string): string | undefined {

@@ -27,7 +27,11 @@ const daysAgo = (n: number, hour = 9) => {
   d.setHours(hour, Math.floor((n * 37) % 60), 0, 0)
   return d.toISOString()
 }
-const dateOnly = (iso: string) => iso.slice(0, 10)
+/** The local calendar date of an instant (not the UTC date, which is a day off east of UTC+9). */
+const dateOnly = (iso: string) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 /** A hand-drawn-looking signature as an SVG data URL. */
 function signatureImage(seed: number): string {

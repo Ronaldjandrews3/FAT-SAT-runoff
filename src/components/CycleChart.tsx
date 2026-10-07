@@ -52,7 +52,8 @@ export function CycleChart({ cycles, target, mean, width: fixedWidth, height = 2
     const plotH = height - pad.t - pad.b
     const x = (i: number) => pad.l + (cycles.length <= 1 ? plotW / 2 : (i / (cycles.length - 1)) * plotW)
     const y = (v: number) => pad.t + plotH - ((v - yMin) / (yMax - yMin || 1)) * plotH
-    const xStep = niceStep(cycles.length, Math.max(2, Math.floor(plotW / 70)))
+    // Cycle numbers are whole: never step by less than one.
+    const xStep = Math.max(1, Math.round(niceStep(cycles.length, Math.max(2, Math.floor(plotW / 70)))))
     const xTicks: number[] = []
     for (let n = xStep; n < cycles.length; n += xStep) xTicks.push(n)
     return { pad, ticks, x, y, plotW, plotH, xTicks }

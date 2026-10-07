@@ -106,9 +106,11 @@ export function Workspace({ id, tab, focus }: { id: string; tab: Tab; focus?: st
           {sub && <p className="sub">{sub}</p>}
         </div>
         <div className="row-wrap">
-          <button className="btn" onClick={() => setEditing(true)}>
-            <Pencil /> Details
-          </button>
+          {!locked && (
+            <button className="btn" onClick={() => setEditing(true)}>
+              <Pencil /> Details
+            </button>
+          )}
           <Menu
             label="More actions"
             trigger={<Ellipsis />}
@@ -151,14 +153,14 @@ export function Workspace({ id, tab, focus }: { id: string; tab: Tab; focus?: st
         })}
       </nav>
 
-      {tab === 'overview' && <Overview r={r} onEdit={() => setEditing(true)} />}
+      {tab === 'overview' && <Overview r={r} onEdit={locked ? undefined : () => setEditing(true)} />}
       {tab === 'protocol' && <Protocol r={r} focus={focus} />}
       {tab === 'study' && <Study r={r} />}
       {tab === 'punch' && <PunchList r={r} />}
       {tab === 'signoff' && <Signoff r={r} />}
       {tab === 'report' && <Report r={r} />}
 
-      {editing && <EditDetails r={r} onClose={() => setEditing(false)} />}
+      {editing && !locked && <EditDetails r={r} onClose={() => setEditing(false)} />}
       {deleting && (
         <Confirm
           title="Delete this runoff?"

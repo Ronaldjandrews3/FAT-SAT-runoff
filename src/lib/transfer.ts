@@ -55,7 +55,9 @@ export function prepareImport(file: RunoffFile, existingIds: Set<string>): Runof
 }
 
 export function downloadText(filename: string, text: string, type = 'text/plain') {
-  const url = URL.createObjectURL(new Blob([text], { type }))
+  // Excel reads a CSV without a byte-order mark as ANSI and garbles Ω, ×, – and accented names.
+  const body = type.startsWith('text/csv') ? `\uFEFF${text}` : text
+  const url = URL.createObjectURL(new Blob([body], { type }))
   const a = document.createElement('a')
   a.href = url
   a.download = filename

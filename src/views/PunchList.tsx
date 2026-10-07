@@ -86,7 +86,7 @@ export function PunchList({ r }: { r: Runoff }) {
           visible.map((p) => {
             const overdue = isOverdue(p)
             return (
-              <div key={p.id} className="punch-row" data-closed={p.status === 'closed'} onClick={() => setEditing(p.id)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setEditing(p.id)}>
+              <div key={p.id} className="punch-row" data-closed={p.status === 'closed'} onClick={() => setEditing(p.id)} role="button" tabIndex={0} onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && setEditing(p.id)}>
                 <span className="mono muted p-code">{punchCode(p.number)}</span>
                 <SevBadge severity={p.severity} />
                 <div className="p-main" style={{ minWidth: 0 }}>

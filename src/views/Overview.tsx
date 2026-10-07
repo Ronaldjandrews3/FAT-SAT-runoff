@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Pencil, Plus, X } from 'lucide-react'
 import type { Runoff } from '../lib/types'
-import { countItems, protocolCounts, punchCounts, signoffGates } from '../lib/readiness'
+import { countItems, isLocked, protocolCounts, punchCounts, signoffGates } from '../lib/readiness'
 import { studyResult } from '../lib/stats'
 import { fmtDate, fmtDateTime, fmtNum, initials } from '../lib/format'
 import { addParticipant, removeParticipant } from '../store/actions'
@@ -98,7 +98,9 @@ function AddPerson({ runoffId, onClose }: { runoffId: string; onClose: () => voi
   )
 }
 
-export function Overview({ r, onEdit }: { r: Runoff; onEdit: () => void }) {
+/** `onEdit` is omitted for a signed runoff: its details, targets and team are part of the record. */
+export function Overview({ r, onEdit }: { r: Runoff; onEdit?: () => void }) {
+  const locked = isLocked(r)
   const counts = protocolCounts(r)
   const punch = punchCounts(r.punch)
   const result = studyResult(r.study, r.targets)
@@ -179,7 +181,7 @@ export function Overview({ r, onEdit }: { r: Runoff; onEdit: () => void }) {
           <div className="panel-head">
             <h2>Cell</h2>
             <span className="spacer" />
-            <button className="btn btn-sm" onClick={onEdit}><Pencil /> Edit</button>
+            {onEdit && <button className="btn btn-sm" onClick={onEdit}><Pencil /> Edit</button>}
           </div>
           <Nameplate r={r} />
         </section>
@@ -221,7 +223,7 @@ export function Overview({ r, onEdit }: { r: Runoff; onEdit: () => void }) {
           <div className="panel-head">
             <h2>Team</h2>
             <span className="spacer" />
-            <button className="btn btn-sm" onClick={() => setAdding(true)}><Plus /> Add</button>
+            {!locked && <button className="btn btn-sm" onClick={() => setAdding(true)}><Plus /> Add</button>}
           </div>
           <div className="panel-body">
             {r.team.length === 0 ? (
@@ -235,7 +237,7 @@ export function Overview({ r, onEdit }: { r: Runoff; onEdit: () => void }) {
                       <div style={{ fontWeight: 500 }}>{p.name}</div>
                       <div className="hint">{[p.role, p.company].filter(Boolean).join(' · ')}</div>
                     </div>
-                    <button className="btn btn-ghost btn-icon btn-sm" aria-label={`Remove ${p.name}`} onClick={() => removeParticipant(r.id, p.id)}><X /></button>
+                    {!locked && <button className="btn btn-ghost btn-icon btn-sm" aria-label={`Remove ${p.name}`} onClick={() => removeParticipant(r.id, p.id)}><X /></button>}
                   </li>
                 ))}
               </ul>

@@ -20,7 +20,7 @@ function RunoffRow({ r, sat, onDelete }: { r: Runoff; sat?: Runoff; onDelete: ()
   const phase = runoffPhase(r)
   const meta = [r.cell.customer, r.cell.site, r.cell.projectNo].filter(Boolean).join(' · ')
   return (
-    <div className="runoff-row" onClick={() => navigate(runoffPath(r.id))} role="link" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && navigate(runoffPath(r.id))}>
+    <div className="runoff-row" onClick={() => navigate(runoffPath(r.id))} role="link" tabIndex={0} onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && navigate(runoffPath(r.id))}>
       <div style={{ minWidth: 0 }}>
         <div className="runoff-title">
           <KindBadge kind={r.kind} />
@@ -81,6 +81,7 @@ export function Dashboard() {
 
   const satBySource = useMemo(() => new Map(runoffs.filter((r) => r.sourceId).map((r) => [r.sourceId!, r])), [runoffs])
 
+  // Most recently worked on first.
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
     return runoffs.filter((r) => {
@@ -90,7 +91,7 @@ export function Dashboard() {
       if (!q) return true
       const c = r.cell
       return [c.cellName, c.cellId, c.customer, c.site, c.projectNo, c.poNo, c.integrator].some((v) => v.toLowerCase().includes(q))
-    })
+    }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }, [runoffs, kind, state, query])
 
   const kpi = useMemo(() => {
