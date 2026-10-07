@@ -1,0 +1,10 @@
+{
+  "name": "Cell Runoff",
+  "short_name": "Runoff",
+  "description": "FAT and SAT runoffs for automation cells.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#edf0f3",
+  "theme_color": "#1b232c",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
