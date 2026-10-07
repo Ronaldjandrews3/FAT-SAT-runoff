@@ -88,6 +88,17 @@ describe('protocol edits', () => {
     expect(items(get(id)).find((i) => i.id === prf.id)!.status).toBe('fail')
   })
 
+  it('keep a result set by hand when details are saved without a target change', () => {
+    const prf = items(get(id)).find((i) => i.metric === 'cycleTime')!
+    setMeasuredValue(id, prf.id, 44)
+    setItemStatus(id, prf.id, 'fail')
+    const r = get(id)
+    updateDetails(id, { ...r.cell, site: 'Plant 2' }, r.targets)
+    expect(items(get(id)).find((i) => i.id === prf.id)!.status).toBe('fail')
+    updateDetails(id, get(id).cell, { ...r.targets, cycleTime: 50 })
+    expect(items(get(id)).find((i) => i.id === prf.id)!.status).toBe('fail')
+  })
+
   it('carry a changed run window to the study unless it was set separately', () => {
     const r = get(id)
     updateDetails(id, r.cell, { ...r.targets, runMinutes: 120 })

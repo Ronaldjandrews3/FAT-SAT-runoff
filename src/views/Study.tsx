@@ -9,6 +9,7 @@ import { saveText } from '../components/save'
 import { fmtClock, fmtDateTime, fmtNum } from '../lib/format'
 import { addCycles, addDowntime, clearCycles, removeCycle, removeDowntime, setPlannedMinutes, toggleCycleGood } from '../store/actions'
 import { CycleChart, CycleLegend } from '../components/CycleChart'
+import { useStore } from '../store/store'
 import { Confirm, Dialog, Field } from '../components/ui'
 import { toast } from '../components/toast'
 
@@ -17,19 +18,29 @@ const CATEGORIES: DowntimeCategory[] = ['Equipment', 'Material', 'Operator', 'Up
 // Stopwatch state survives switching tabs while a run is being timed.
 const watches = new Map<string, { lapStart: number; session: number }>()
 
-/** Mouse clicks must not leave focus on a stopwatch button, or the next Space press would click it again. */
-const keepFocus = (e: React.MouseEvent) => e.preventDefault()
+/**
+ * A mouse click on a stopwatch button leaves nothing focused: not the button (the next Space would
+ * click it again) and not whatever was focused before (Space would press that instead).
+ */
+const keepFocus = (e: React.MouseEvent) => {
+  e.preventDefault()
+  ;(document.activeElement as HTMLElement | null)?.blur?.()
+}
+
+// Signing locks the runoff from the Sign-off tab, while this tab is not mounted, so stop the
+// stopwatch here; otherwise it would resume after a reopen and log the whole gap as one cycle.
+useStore.subscribe((s) => {
+  for (const id of watches.keys()) {
+    if (s.runoffs.find((x) => x.id === id)?.signoff.lockedAt) watches.delete(id)
+  }
+})
 
 function Stopwatch({ r, locked }: { r: Runoff; locked: boolean }) {
   const [watch, setWatch] = useState(() => watches.get(r.id))
   const [now, setNow] = useState(() => Date.now())
   const last = r.study.cycles[r.study.cycles.length - 1]
-  // A signed runoff takes no more cycles, even from a stopwatch started before sign-off.
-  const running = locked ? undefined : watch
-
-  useEffect(() => {
-    if (locked) watches.delete(r.id)
-  }, [locked, r.id])
+  // A signed runoff takes no more cycles. A watch removed from the map at lock time stays stopped after a reopen.
+  const running = !locked && watch && watches.get(r.id) === watch ? watch : undefined
 
   useEffect(() => {
     if (!running) return

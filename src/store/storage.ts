@@ -11,6 +11,17 @@ const memory = new Map<string, unknown>()
 let available = true
 /** True once a write failed (for example, storage is full). Reads keep working so nothing already saved disappears. */
 let writeFailed = false
+let onUnavailable: (() => void) | undefined
+
+/** Called whenever saving stops working, so the UI can warn that changes are no longer kept. */
+export function onStorageUnavailable(handler: () => void) {
+  onUnavailable = handler
+}
+
+function giveUp() {
+  available = false
+  onUnavailable?.()
+}
 
 function store(): UseStore | null {
   if (!available) return null
@@ -19,7 +30,7 @@ function store(): UseStore | null {
     db = createStore('cell-runoff', 'kv')
     return db
   } catch {
-    available = false
+    giveUp()
     return null
   }
 }
@@ -30,7 +41,7 @@ export async function readKey<T>(key: string): Promise<T | undefined> {
   try {
     return await get<T>(key, s)
   } catch {
-    available = false
+    giveUp()
     return memory.get(key) as T | undefined
   }
 }
@@ -44,7 +55,7 @@ export async function readPrefix<T>(prefix: string): Promise<T[]> {
     const matching = (await keys(s)).filter((k): k is string => typeof k === 'string' && k.startsWith(prefix))
     return (await getMany<T>(matching, s)).filter((v): v is T => v !== undefined)
   } catch {
-    available = false
+    giveUp()
     return fromMemory()
   }
 }
@@ -58,6 +69,7 @@ export async function writeKey(key: string, value: unknown): Promise<void> {
     await set(key, value, s)
   } catch (e) {
     writeFailed = true
+    onUnavailable?.()
     throw e
   }
 }
@@ -70,6 +82,7 @@ export async function deleteKey(key: string): Promise<void> {
     await del(key, s)
   } catch (e) {
     writeFailed = true
+    onUnavailable?.()
     throw e
   }
 }

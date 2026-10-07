@@ -1,8 +1,17 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
+import { produce } from 'immer'
 import type { Runoff } from '../lib/types'
 import { nowIso } from '../lib/id'
-import { deleteKey, readKey, readPrefix, storageAvailable, writeKey } from './storage'
+import { deleteKey, onStorageUnavailable, readKey, readPrefix, storageAvailable, writeKey } from './storage'
+
+type Recipe = (r: Runoff) => void
+
+/**
+ * Changes made to each runoff since it was last saved. If another tab saves the same runoff
+ * first, these are replayed on top of its version so neither tab's edits are lost.
+ */
+const pending = new Map<string, Recipe[]>()
 
 /** Each runoff is stored under its own key, so a save only touches the runoffs that changed. */
 const runoffKey = (id: string) => `runoff:${id}`
@@ -45,10 +54,14 @@ export const useStore = create<State & Actions>()(
       set((s) => {
         const r = s.runoffs.find((x) => x.id === id)
         if (!r) return
-        fn(r)
-        r.updatedAt = nowIso()
-        const text = typeof log === 'function' ? log(r) : log
-        if (text) r.log.push({ at: r.updatedAt, text })
+        const recipe: Recipe = (d) => {
+          fn(d)
+          d.updatedAt = nowIso()
+          const text = typeof log === 'function' ? log(d) : log
+          if (text) d.log.push({ at: d.updatedAt, text })
+        }
+        recipe(r)
+        pending.set(id, [...(pending.get(id) ?? []), recipe])
       }),
     removeExamples: () =>
       set((s) => {
@@ -78,6 +91,7 @@ interface SavedMessage {
 function markFailed() {
   if (useStore.getState().storageOk) useStore.setState({ storageOk: false })
 }
+onStorageUnavailable(markFailed)
 
 /** Writes pending changes now. Exported for tests; the app flushes on a short debounce and when the page hides. */
 export async function flush(): Promise<void> {
@@ -89,6 +103,7 @@ export async function flush(): Promise<void> {
   const removed = [...deleted]
   dirty.clear()
   deleted.clear()
+  for (const id of [...changed, ...removed]) pending.delete(id)
   try {
     await Promise.all([
       ...changed.map((id) => {
@@ -134,10 +149,17 @@ async function applyRemote(msg: SavedMessage) {
   for (const r of incoming) {
     if (!r) continue
     const mine = byId.get(r.id)
-    // A runoff edited here too keeps whichever version is newer.
-    if (mine && dirty.has(r.id) && mine.updatedAt >= r.updatedAt) continue
-    next = mine ? next.map((x) => (x.id === r.id ? r : x)) : [r, ...next]
-    dirty.delete(r.id)
+    let version = r
+    if (mine && dirty.has(r.id)) {
+      // Edited here too and not saved yet: replay this tab's changes on the other tab's version,
+      // and keep it pending so the merged result is saved.
+      const recipes = pending.get(r.id)
+      if (recipes?.length) version = produce(r, (d) => recipes.forEach((fn) => fn(d)))
+      else if (mine.updatedAt >= r.updatedAt) continue
+    } else {
+      dirty.delete(r.id)
+    }
+    next = mine ? next.map((x) => (x.id === r.id ? version : x)) : [version, ...next]
   }
   applyingRemote = true
   try {

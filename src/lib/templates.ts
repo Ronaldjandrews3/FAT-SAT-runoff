@@ -318,10 +318,12 @@ export function buildProtocol(kind: RunoffKind, sectionCodes: string[], targets:
 }
 
 /**
- * Keeps performance limits in step with the targets after the targets change, and re-checks
- * any result that came from a measured value so a pass never sits outside its new limit.
+ * Keeps performance limits in step with the targets. When a limit actually changes, a result that
+ * followed the old limit is re-checked against the new one; a result someone set by hand stays as it is.
+ * Returns the codes of items whose result changed, for the activity log.
  */
-export function applyTargetsToSections(sections: Section[], targets: Targets): void {
+export function applyTargetsToSections(sections: Section[], targets: Targets): string[] {
+  const changed: string[] = []
   const limits: Record<StudyMetric, { min?: number; max?: number }> = {
     cycleTime: { max: targets.cycleTime },
     throughput: { min: targets.throughput },
@@ -332,11 +334,19 @@ export function applyTargetsToSections(sections: Section[], targets: Targets): v
   for (const s of sections) {
     for (const item of s.items) {
       if (!item.metric || !item.measure) continue
+      const { min: oldMin, max: oldMax } = item.measure
       Object.assign(item.measure, limits[item.metric])
-      const v = item.measure.value
-      if (v !== null && v !== undefined && (item.status === 'pass' || item.status === 'fail')) {
-        item.status = withinLimits(v, item.measure.min, item.measure.max) ? 'pass' : 'fail'
+      const { min, max, value } = item.measure
+      if (min === oldMin && max === oldMax) continue
+      if (value === null || value === undefined) continue
+      const followedOld = item.status === (withinLimits(value, oldMin, oldMax) ? 'pass' : 'fail')
+      if (!followedOld) continue
+      const next = withinLimits(value, min, max) ? 'pass' : 'fail'
+      if (next !== item.status) {
+        item.status = next
+        changed.push(item.code)
       }
     }
   }
+  return changed
 }

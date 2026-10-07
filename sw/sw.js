@@ -4,15 +4,22 @@
 const VERSION = '__VERSION__'
 const CACHE = `cell-runoff-${VERSION}`
 const BUILT_FILES = [/*__PRECACHE__*/]
-const PRECACHE = ['./', './index.html', './favicon.svg', './manifest.webmanifest', ...BUILT_FILES]
+// The app cannot start without these, so install fails (and the previous version stays) if any is missing.
+const REQUIRED = ['./', './index.html', ...BUILT_FILES.filter((f) => /\.(js|css)$/.test(f))]
+// Fonts and icons are nice to have offline; a host that refuses one (an IIS share without the
+// .webmanifest or .woff2 MIME type, say) only loses that file, not offline support.
+const OPTIONAL = ['./favicon.svg', './manifest.webmanifest', ...BUILT_FILES.filter((f) => !/\.(js|css)$/.test(f))]
 const ROOT = new URL('./', self.location).pathname
+const fresh = (url) => new Request(url, { cache: 'reload' })
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((c) => c.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' }))))
-      .then(() => self.skipWaiting()),
+    (async () => {
+      const c = await caches.open(CACHE)
+      await c.addAll(REQUIRED.map(fresh))
+      await Promise.all(OPTIONAL.map((url) => c.add(fresh(url)).catch(() => {})))
+      await self.skipWaiting()
+    })(),
   )
 })
 

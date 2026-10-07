@@ -185,14 +185,15 @@ export function setPlannedMinutes(runoffId: string, minutes: number | undefined)
 }
 
 export function updateDetails(runoffId: string, cell: CellInfo, targets: Targets, scheduledDate?: string) {
+  let rechecked: string[] = []
   edit(runoffId, (r) => {
     // The run window follows the target unless it was set separately on the cycle study.
     if (r.study.plannedMinutes === r.targets.runMinutes) r.study.plannedMinutes = targets.runMinutes
     r.cell = cell
     r.targets = targets
     r.scheduledDate = scheduledDate
-    applyTargetsToSections(r.sections, targets)
-  }, 'Cell details and targets updated')
+    rechecked = applyTargetsToSections(r.sections, targets)
+  }, () => `Cell details and targets updated${rechecked.length ? `; re-checked against new targets: ${rechecked.join(', ')}` : ''}`)
 }
 
 export function addParticipant(runoffId: string, p: Omit<Participant, 'id'>) {
