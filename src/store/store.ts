@@ -35,6 +35,7 @@ interface Actions {
    */
   mutate: (id: string, fn: (r: Runoff) => void, log?: string | ((r: Runoff) => string | undefined)) => void
   removeExamples: () => void
+  restoreExamples: (examples: Runoff[]) => void
 }
 
 export const useStore = create<State & Actions>()(
@@ -66,6 +67,11 @@ export const useStore = create<State & Actions>()(
     removeExamples: () =>
       set((s) => {
         s.runoffs = s.runoffs.filter((r) => !r.example)
+      }),
+    restoreExamples: (examples) =>
+      set((s) => {
+        const nonExamples = s.runoffs.filter((r) => !r.example)
+        s.runoffs = [...nonExamples, ...examples]
       }),
   })),
 )

@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { Download, Ellipsis, ExternalLink, MapPin, Plus, Search, Trash, Upload } from 'lucide-react'
+import { Download, Ellipsis, ExternalLink, MapPin, Plus, RotateCcw, Search, Trash, Upload } from 'lucide-react'
 import { useStore } from '../store/store'
 import { putPhoto } from '../store/photos'
 import { exportRunoff, startSat } from '../store/commands'
 import type { Runoff, RunoffKind } from '../lib/types'
 import { protocolCounts, punchCounts, runoffPhase, isLocked } from '../lib/readiness'
+import { sampleRunoffs } from '../lib/sample'
 import { parseRunoffFile, prepareImport } from '../lib/transfer'
 import { fmtDate } from '../lib/format'
 import { navigate, runoffPath } from '../router'
@@ -206,8 +207,19 @@ export function Dashboard() {
           runoffs.length === 0 ? (
             <div className="empty">
               <h3>No runoffs yet</h3>
-              <p>Create a FAT for a cell on your floor, or import a runoff file exported from another device.</p>
-              <button className="btn btn-primary" onClick={() => navigate('/new')}><Plus /> New runoff</button>
+              <p>Create a FAT for a cell on your floor, import a runoff file exported from another device, or load the bundled sample cells.</p>
+              <div className="row-wrap" style={{ justifyContent: 'center' }}>
+                <button className="btn btn-primary" onClick={() => navigate('/new')}><Plus /> New runoff</button>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    useStore.getState().restoreExamples(sampleRunoffs())
+                    toast('Example runoffs loaded')
+                  }}
+                >
+                  <RotateCcw /> Load example runoffs
+                </button>
+              </div>
             </div>
           ) : (
             <div className="empty">

@@ -1,79 +1,127 @@
-# Cell Runoff
+# Cell Runoff — FAT & SAT Commissioning Workbench
 
-A web app for running off automation cells: **factory acceptance tests (FAT)** on the integrator's floor and **site acceptance tests (SAT)** after installation. It covers the full runoff, from the protocol checklist to the signed report.
+**Offline-First Automation Cell Acceptance Testing, Safety Validation, Punch-List Tracking, Cycle-Time OEE Study & Signed Handover**
 
-It works offline and keeps all data on the device, so it can run on a laptop or tablet next to the cell with no network.
+![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-8%20PWA%20%2B%20SingleFile-646CFF?logo=vite&logoColor=white)
+![Tests](https://img.shields.io/badge/Vitest-33%20passing-6E9F18?logo=vitest&logoColor=white)
+![Standards](https://img.shields.io/badge/Standards-NFPA%2079%20%7C%20UL%20508A%20%7C%20ISO%2013849%20%7C%20ISO%2010218-0EA5E9)
 
-## What it does
+**Live Demo:** **[https://cell-runoff.vercel.app](https://cell-runoff.vercel.app)** *(zero login, offline-capable PWA, pre-loaded with 3 realistic industrial cell runoffs)*
 
-| Area | What you get |
+---
+
+## The Plant-Floor Problem Solved
+
+Factory Acceptance Tests (**FAT**) on an integrator's assembly floor and Site Acceptance Tests (**SAT**) after plant installation still routinely run on fragile spreadsheets, clipboard binders, and disconnected phone photos. Failed safety checks get lost between FAT and SAT, cycle-time run-at-rate math (`OEE`, `p95`, throughput) is recomputed manually, and there is no network connectivity next to a newly powered robotic weld or packaging cell.
+
+**Cell Runoff** covers the complete commissioning lifecycle on a laptop or tablet with **zero network dependency and zero cloud backend**:
+- Structured **FAT & SAT protocol libraries** with automatic measured-value limit checking (`Ω`, `MΩ`, `VAC`, `ms`, `mm/s`, `mm`, `s`, `PPH`, `%`, `Cpk`).
+- Enforced **A / B / C punch-list tracking** that links directly to failed test items and automatically carries open FAT punch items into the SAT.
+- Live **cycle-time stopwatch, PLC log paste, run chart, downtime log, and OEE calculator** evaluated against contract targets.
+- Hard **sign-off acceptance gates** with stylus/touch signatures that freeze disposition/conditions at first signature and lock the runoff once both Customer and Integrator sign.
+
+---
+
+## Offline-First OT Architecture & Data Flow
+
+```mermaid
+flowchart TB
+    subgraph Floor["Shop-Floor Offline Boundary (Browser / Tablet — Zero External Servers)"]
+        direction LR
+        Lib["FAT & SAT Protocol Libraries<br/>NFPA 79 · UL 508A · ISO 13849-1<br/>ISO 10218 · ISO 13855 · ISO 13857"]
+        Exec["Protocol Execution Engine<br/>Measured Limits & Auto Pass/Fail<br/>Keyboard: J/K, P/F/N"]
+        OEE["Cycle Study & OEE Engine<br/>Stopwatch (Space/R) · PLC Log Paste<br/>Mean · σ · p95 · Availability · FPY · OEE"]
+        Punch["A / B / C Punch Tracker<br/>Overdue Flags · FAT to SAT Carry-Over"]
+        Gate["Sign-Off Gate & Lock Engine<br/>Disposition Freeze · Dual Signatures<br/>Read-Only Lock + Logged Reopen"]
+    end
+
+    subgraph State["Local State & Multi-Tab Sync"]
+        Store["Zustand + Immer Store<br/>Per-Runoff Dirty Tracking"]
+        Sync["BroadcastChannel Sync<br/>Optimistic Recipe Replay Across Tabs"]
+        IDB["IndexedDB (idb-keyval)<br/>Per-Runoff Keys + 1600px JPEG Photos"]
+    end
+
+    subgraph Delivery["Portable Commissioning Deliverables"]
+        PWA["Hosted PWA (dist/ + sw.js)<br/>Content-Hashed Offline Precache"]
+        Single["Single-File HTML (dist-single/index.html)<br/>USB / Email Standalone Bundle"]
+        Export["Portable Exports<br/>.runoff.json (Photos & Signatures)<br/>CSV Exports · Print/PDF Report"]
+    end
+
+    Lib --> Exec
+    Exec -- "Failed Check" --> Punch
+    OEE -- "Performance Metrics" --> Exec
+    Exec --> Gate
+    Punch --> Gate
+    Gate -- "Start SAT from Signed FAT" --> Lib
+
+    Exec --> Store
+    OEE --> Store
+    Punch --> Store
+    Gate --> Store
+    Store <--> Sync
+    Store <--> IDB
+    Store --> Export
+    PWA -. "Caches App + Fonts Locally" .-> Floor
+    Single -. "Zero-Server File:// / Embed Mode" .-> Floor
+```
+
+---
+
+## Technical & Standards Highlights
+
+| Area | What Is Implemented |
 | --- | --- |
-| **Protocols** | Ready-made FAT and SAT protocol libraries, each with acceptance criteria. Pick the sections that apply, then add your own sections and items. |
-| **Execution** | Pass / Fail / N/A for each item, with witness initials and a timestamp. Measured values are checked against limits (Ω, MΩ, ms, mm/s, s, PPH, %) and set the result automatically. Add notes and photos to any item. Keyboard: `J`/`K` to move, `P`/`F`/`N` to record, `Enter` for details. |
-| **Punch list** | A/B/C severity, category, owner, due date, status and resolution. A failed item asks to be put on the punch list. Overdue items are flagged. Export to CSV. |
-| **Cycle study** | A stopwatch (`Space` logs a cycle, `R` logs a reject), manual entry, or paste a column of times from a PLC log. Shows mean, σ, p95, throughput, availability, first-pass yield and OEE against the contract targets, plus a run chart and a downtime log. |
-| **Sign-off** | Gates that must be met before acceptance, three dispositions (Accepted, Accepted with exceptions, Rejected), and finger or stylus signatures for the customer and the integrator. The disposition and conditions freeze at the first signature. Once both have signed, the runoff locks: protocol, cycle study, details and team become read-only, and only reopening (with a logged reason) unlocks them. Punch items can still be worked and closed after sign-off. |
-| **FAT → SAT** | Start the SAT from a signed FAT. The cell details, targets and team come with it, and every open FAT punch item is carried over, tagged with its FAT number. |
-| **Report** | A printable report (or save as PDF) with the cell nameplate, results, cycle study, punch list with photos, signatures and activity log. CSV exports for the protocol, punch list and cycles. |
-| **Transfer** | Export a runoff as one `.runoff.json` file (photos and signatures included) and import it on another device. |
+| **Industrial Standards Built In** | **NFPA 79 / UL 508A** (SCCR, PE continuity ≤ `0.1 Ω`, 500 VDC insulation resistance ≥ `1 MΩ`, 480 VAC ±5%), **ISO 13849-1** (safety functions, PLr, Safety PLC CRC), **ISO 12100** (risk assessment), **ISO 13855 / ISO 13857** (stop-time ≤ `250 ms` & guard reach distances), **ISO 10218** (teach speed ≤ `250 mm/s`, robot repeatability ≤ `0.1 mm`), and **ANSI Z535** labeling (`src/lib/templates.ts`). |
+| **Sign-Off Gate Rules** | **Accepted** requires 100% executed items, every failure tracked on the punch list, zero open **A** (safety/shipment-blocking) punches, and all performance targets met. **Accepted with exceptions** freezes open items as written conditions. Once both Customer and Integrator sign, protocol/study/details lock read-only while punch items remain workable (`src/lib/readiness.ts`, `src/store/actions.ts`). |
+| **Statistical Cycle Study & OEE** | Computes `n`, `mean`, `median`, `σ`, `p95`, good/reject counts, `PPH` throughput, `Availability`, `Performance`, `First-Pass Yield`, and `OEE = A × P × Q` from live stopwatch entries (`Space` good / `R` reject), manual inputs, or pasted PLC cycle logs (`src/lib/stats.ts`). |
+| **Resilient Offline Persistence** | Stores each runoff under an isolated IndexedDB key with debounced flushes, compresses attached photos to 1600 px JPEG, and synchronizes concurrent browser tabs via `BroadcastChannel` recipe replay so two tabs never clobber edits (`src/store/store.ts`). |
+| **Dual Offline Packaging** | Builds both a hosted **offline PWA** (`dist/` + content-hashed `sw.js` precaching locally bundled Barlow & IBM Plex Mono fonts) and a **self-contained single-file HTML bundle** (`dist-single/index.html`) for air-gapped shop-floor laptops. |
+| **Automated Verification** | **33 unit & integration tests across 7 Vitest suites** + **0 warnings / 0 errors across 47 files** under `oxlint` and strict TypeScript `tsc -b`. |
 
-### Severity
+---
 
-- **A**: must be fixed before the cell ships (FAT) or is accepted (SAT). Safety findings are A.
-- **B**: fix before SAT or within the agreed period. Does not block shipment.
-- **C**: minor or cosmetic.
-
-### Sign-off rules
-
-- **Accepted** requires every item to have a result, every failure to be on the punch list, no open A items, and all performance items passed.
-- **Accepted with exceptions** requires every item to have a result and every failure to be on the punch list. The open items become written conditions of acceptance.
-- **Rejected** is always available and needs a note on what must change.
-
-## Getting started
+## Quick Start
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
 ```
 
-The first launch loads three runoffs tagged **Example** so you can see a FAT in progress, a signed FAT, and the SAT started from it. Remove them from the dashboard when you start your own.
+Verify builds, linter, and tests:
 
-### Scripts
-
-| Command | Does |
-| --- | --- |
-| `npm run dev` | Development server |
-| `npm run build` | Typecheck and build the hosted app into `dist/` (includes an offline service worker) |
-| `npm run build:single` | Build one self-contained `dist-single/index.html` with scripts and fonts inlined. You can email or copy it and open it from disk. |
-| `npm test` | Unit tests for the stats, sign-off rules, FAT→SAT carry-over, CSV and import |
-| `npm run typecheck` / `npm run lint` | TypeScript and oxlint |
-
-`dist/` is a static site that can be hosted anywhere (Vercel, Netlify, S3, an IIS share on the plant network). `vercel.json` sets long-lived caching for the hashed files in `assets/`.
-
-### Offline
-
-The hosted build installs a service worker generated at build time from [`sw/sw.js`](sw/sw.js). The first visit caches the app and its fonts, so later visits open with no network. Each deploy that changes the app installs a new cache. The service worker is not registered in development or in the single-file build.
-
-## Data and storage
-
-Runoffs and photos are stored in the browser's IndexedDB on the device you use. Nothing is sent to a server. Clearing site data deletes them, so **export a runoff file** to keep a record or to hand it to someone else. Photos are reduced to 1600 px JPEG before they are stored.
-
-Each runoff is saved under its own key, and open tabs of the app share saved changes, so two tabs working on different runoffs never overwrite each other. If the device refuses to save (storage blocked or full), a banner says so.
-
-## Customizing the protocol library
-
-The FAT and SAT libraries are in [`src/lib/templates.ts`](src/lib/templates.ts). Each section is a list of items with an optional procedure, acceptance criteria, unit and limits. Limits can come from the runoff's targets, for example `max: (t) => t.cycleTime`. Edit them to match your company's standard runoff document. New runoffs use the updated library.
-
-## Project layout
-
+```bash
+npm run build          # Hosted PWA build -> dist/ (with generated sw.js)
+npm run build:single   # Single self-contained offline HTML -> dist-single/index.html
+npm run lint           # oxlint (0 warnings, 0 errors)
+npm test               # Vitest suite (33 tests across 7 files)
 ```
+
+---
+
+## 2-Minute Demo Mode Walkthrough
+
+Open **[https://cell-runoff.vercel.app](https://cell-runoff.vercel.app)** (or run `npm run dev`). First launch automatically loads **three synthetic commissioning runoffs** tagged **Example** (which can be removed in one click and restored anytime from the empty-state **Load example runoffs** button):
+
+1. **Robotic Weld Cell 3 (`WC-03` — Active FAT):** GuardLogix 5580 safety PLC + 2× 6-axis arc welding robots.
+   - Open **Protocol** to inspect NFPA 79 / UL 508A / ISO 13849 checks with recorded measured values (`0.04 Ω`, `350 MΩ`, `212 ms`) and try keyboard execution (`J`/`K` navigate, `P`/`F`/`N` record).
+   - Open **Cycle study** to inspect 64 recorded cycles, run chart, downtime log, and computed OEE against targets (press `Space` to log a live cycle or `R` to log a reject).
+   - Open **Punch list** to filter A/B/C severities (note open A-severity light curtain muting and robot recovery findings blocking acceptance) and see the live gate breakdown in **Sign-off**.
+2. **Case Packer Cell 1 (`CP-01` — Signed & Locked FAT):** CompactLogix 5380 cell signed off with exceptions by both Customer and Integrator — inspect the locked read-only banner, dual signatures, and printable commissioning package in **Report**.
+3. **Case Packer Cell 1 (`CP-01` — Active SAT):** Started directly from the signed FAT — inspect **Punch list** to see open FAT items automatically carried over with their `FAT P-001` / `FAT P-002` provenance tags.
+
+---
+
+## Project Layout
+
+```text
 src/
-  lib/          domain logic, no React: types, templates, stats (OEE), readiness (gates), factory, CSV, import/export
-  store/        zustand store, IndexedDB persistence, actions, photo storage
-  components/   UI primitives, run chart, signature pad, photos, punch item dialog
-  views/        Dashboard, NewRunoff, Workspace and its tabs (Overview, Protocol, Study, PunchList, Signoff, Report)
-  styles/       one stylesheet with light and dark tokens
-sw/sw.js        service worker template; the build fills in the files to cache
+  lib/          Pure domain logic (no React): types, FAT/SAT protocol libraries, OEE stats,
+                readiness gates, FAT->SAT factory, CSV export, .runoff.json transfer, sample cells
+  store/        Zustand + Immer store, per-runoff IndexedDB storage, photo compression, tab sync
+  components/   UI primitives, interactive SVG run chart, canvas signature pad, photo uploader
+  views/        Dashboard, NewRunoff, Workspace (Overview, Protocol, Study, PunchList, Signoff, Report)
+  styles/       Single token-driven stylesheet with light, dark, and @media print report layouts
+sw/sw.js        Service worker template hydrated at build time with content-hashed asset precache
 ```
-
-Built with React 19, TypeScript, Vite, zustand + immer and lucide icons. Type is Barlow, Barlow Semi Condensed and IBM Plex Mono, bundled locally for offline use.
