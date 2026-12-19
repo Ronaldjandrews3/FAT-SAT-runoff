@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Download, Ellipsis, ExternalLink, MapPin, Plus, RotateCcw, Search, Trash, Upload } from 'lucide-react'
+import { ArrowUpRight, Download, Ellipsis, ExternalLink, MapPin, Plus, RotateCcw, Search, Trash, Upload } from 'lucide-react'
 import { useStore } from '../store/store'
 import { putPhoto } from '../store/photos'
 import { exportRunoff, startSat } from '../store/commands'
@@ -14,6 +14,24 @@ import { toast } from '../components/toast'
 
 type KindFilter = 'all' | RunoffKind
 type StateFilter = 'active' | 'signed' | 'all'
+
+// The dial shows execution, not pass rate. Text alongside it provides the exact counts.
+function CompletionDial({ percent }: { percent: number }) {
+  return (
+    <svg className="completion-dial" aria-hidden="true" viewBox="-50 -50 100 90" fill="none">
+      <g strokeWidth="5" transform="rotate(135)">
+        <circle r="45" pathLength="100" stroke="#535650" strokeDasharray="75 100" />
+        <circle r="45" pathLength="100" stroke="var(--orange)" strokeDasharray={`${percent * 0.75} 100`} />
+      </g>
+      {Array.from({ length: 21 }, (_, i) => (
+        <path key={i} transform={`rotate(${i * 13.5 - 135})`} d={i % 5 ? 'M0 -39v3' : 'M0 -39v8'} stroke="currentColor" />
+      ))}
+      <path d="M-1.5 6L0 -35 1.5 6Z" transform={`rotate(${percent * 2.7 - 135})`} fill="var(--orange)" />
+      <circle r="5" fill="currentColor" />
+      <circle r="2" fill="#202220" />
+    </svg>
+  )
+}
 
 function RunoffRow({ r, sat, onDelete }: { r: Runoff; sat?: Runoff; onDelete: () => void }) {
   const counts = protocolCounts(r)
@@ -48,7 +66,7 @@ function RunoffRow({ r, sat, onDelete }: { r: Runoff; sat?: Runoff; onDelete: ()
           <span className="muted">No open punch</span>
         ) : (
           (['A', 'B', 'C'] as const).map((s) => (
-            <span key={s} style={{ opacity: punch[s] ? 1 : 0.4 }}>
+            <span key={s} className={punch[s] ? undefined : 'no-punch'}>
               <SevBadge severity={s} /> {punch[s]}
             </span>
           ))
@@ -106,6 +124,8 @@ export function Dashboard() {
   }, [runoffs])
 
   const hasExamples = runoffs.some((r) => r.example)
+  const sampleStudy = runoffs.find((r) => r.example && r.cell.cellId === 'WC-03' && r.study.cycles.length > 0)
+  const percent = kpi.total ? kpi.executed / kpi.total * 100 : 0
 
   async function onImport(files: FileList | null) {
     const f = files?.[0]
@@ -127,8 +147,9 @@ export function Dashboard() {
     <>
       <div className="page-head">
         <div className="grow">
-          <h1>Runoffs</h1>
-          <p>Factory and site acceptance tests for every cell you are building or installing.</p>
+          <div className="eyebrow">Factory &amp; site acceptance</div>
+          <h1>Runoffs<span aria-hidden="true">.</span></h1>
+          <p>Track cell tests, review cycle times and close out punch lists.</p>
         </div>
         <div className="row-wrap">
           <button className="btn" onClick={() => fileInput.current?.click()}>
@@ -150,7 +171,7 @@ export function Dashboard() {
         <div className="kpi">
           <span className="label">Ready for sign-off</span>
           <span className="kpi-value">{kpi.ready}</span>
-          <span className="kpi-sub">Every item executed, every failure tracked</span>
+          <span className="kpi-sub">Requires results and tracked failures</span>
         </div>
         <div className="kpi">
           <span className="label">Open punch items</span>
@@ -161,19 +182,24 @@ export function Dashboard() {
             ))}
           </span>
         </div>
-        <div className="kpi">
-          <span className="label">Protocol items executed</span>
-          <span className="kpi-value">{kpi.total ? Math.round((kpi.executed / kpi.total) * 100) : 0}<small className="kpi-sub">%</small></span>
-          <span className="kpi-sub">{kpi.executed} of {kpi.total} across active runoffs</span>
+        <div className="kpi kpi-execution">
+          <span className="label">Protocol executed</span>
+          <span className="kpi-value">{Math.round(percent)}%</span>
+          <span className="kpi-sub">{kpi.executed} of {kpi.total} items</span>
+          <CompletionDial percent={percent} />
         </div>
       </section>
 
       {hasExamples && (
         <div className="examples-note">
-          <span className="tag tag-example">Example</span>
-          <span className="grow">Runoffs tagged Example show how the app works. Remove them when you start your own.</span>
+          <span className="grow">Runoffs marked <b>Example</b> use simulated data.</span>
+          {sampleStudy && (
+            <button className="btn btn-sm study-link" onClick={() => navigate(runoffPath(sampleStudy.id, 'study'))}>
+              Explore sample cycle study <ArrowUpRight />
+            </button>
+          )}
           <button
-            className="btn btn-sm"
+            className="btn btn-sm btn-ghost"
             onClick={() => {
               useStore.getState().removeExamples()
               toast('Examples removed')
@@ -228,7 +254,12 @@ export function Dashboard() {
             </div>
           )
         ) : (
-          visible.map((r) => <RunoffRow key={r.id} r={r} sat={satBySource.get(r.id)} onDelete={() => setDeleting(r)} />)
+          <>
+            <div className="runoff-labels label" aria-hidden="true">
+              <span>Cell</span><span>Phase</span><span>Protocol</span><span>Open punch</span>
+            </div>
+            {visible.map((r) => <RunoffRow key={r.id} r={r} sat={satBySource.get(r.id)} onDelete={() => setDeleting(r)} />)}
+          </>
         )}
       </div>
 

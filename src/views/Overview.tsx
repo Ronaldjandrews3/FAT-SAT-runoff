@@ -112,7 +112,7 @@ export function Overview({ r, onEdit }: { r: Runoff; onEdit?: () => void }) {
   return (
     <div className="overview">
       <div className="stack">
-        <section className="panel panel-pad stack" style={{ gap: 16 }}>
+        <section className="panel panel-pad stack execution-panel" style={{ gap: 16 }}>
           <div className="row-wrap" style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
             <div>
               <div className="label">Protocol executed</div>
@@ -142,7 +142,7 @@ export function Overview({ r, onEdit }: { r: Runoff; onEdit?: () => void }) {
               return (
                 <button key={s.id} onClick={() => navigate(runoffPath(r.id, 'protocol', s.id))}>
                   <span className="mono muted">{s.code}</span>
-                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <span style={{ overflowWrap: 'anywhere' }}>
                     {s.title} {c.fail > 0 && <span className="fails">· {c.fail} failed</span>}
                   </span>
                   <ResultBar counts={c} />

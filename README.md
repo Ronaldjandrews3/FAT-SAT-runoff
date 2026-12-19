@@ -77,7 +77,7 @@ flowchart TB
 | **Sign-Off Gate Rules** | **Accepted** requires 100% executed items, every failure tracked on the punch list, zero open **A** (safety/shipment-blocking) punches, and all performance targets met. **Accepted with exceptions** freezes open items as written conditions. Once both Customer and Integrator sign, protocol/study/details lock read-only while punch items remain workable (`src/lib/readiness.ts`, `src/store/actions.ts`). |
 | **Statistical Cycle Study & OEE** | Computes `n`, `mean`, `median`, `σ`, `p95`, good/reject counts, `PPH` throughput, `Availability`, `Performance`, `First-Pass Yield`, and `OEE = A × P × Q` from live stopwatch entries (`Space` good / `R` reject), manual inputs, or pasted PLC cycle logs (`src/lib/stats.ts`). |
 | **Resilient Offline Persistence** | Stores each runoff under an isolated IndexedDB key with debounced flushes, compresses attached photos to 1600 px JPEG, and synchronizes concurrent browser tabs via `BroadcastChannel` recipe replay so two tabs never clobber edits (`src/store/store.ts`). |
-| **Dual Offline Packaging** | Builds both a hosted **offline PWA** (`dist/` + content-hashed `sw.js` precaching locally bundled Barlow & IBM Plex Mono fonts) and a **self-contained single-file HTML bundle** (`dist-single/index.html`) for air-gapped shop-floor laptops. |
+| **Dual Offline Packaging** | Builds both a hosted **offline PWA** (`dist/` + content-hashed `sw.js` precaching locally bundled Inter & DM Mono fonts) and a **self-contained single-file HTML bundle** (`dist-single/index.html`) for air-gapped shop-floor laptops. |
 | **Automated Verification** | **39 tests across 9 Vitest suites** + **0 warnings / 0 errors across 51 files** under `oxlint` and strict TypeScript `tsc -b`. |
 
 ---

@@ -26,11 +26,32 @@ function serviceWorker(): Plugin {
   }
 }
 
+// Distribute the bundled font licenses with both builds. A single HTML file
+// must not reference sidecar manifest and icon files on the recipient's device.
+function identityAssets(single: boolean): Plugin {
+  return {
+    name: 'cell-runoff-identity-assets',
+    apply: 'build',
+    transformIndexHtml(html) {
+      const notices = readFileSync(new URL('./src/identity/fonts/NOTICE.txt', import.meta.url), 'utf8')
+      if (single) {
+        const icon = readFileSync(new URL('./public/favicon.svg', import.meta.url), 'base64')
+        html = html.replace(/<link rel="manifest"[^>]*>/, '')
+          .replace(/href="[^"]*favicon[.]svg"/, `href="data:image/svg+xml;base64,${icon}"`)
+      }
+      return {
+        html,
+        tags: [{ tag: 'script', attrs: { type: 'text/plain', id: 'font-notices' }, children: notices }],
+      }
+    },
+  }
+}
+
 // `vite build --mode single` produces one self-contained HTML file (fonts and scripts inlined)
 // for sandboxed viewers and for emailing a copy of the app. It has no service worker.
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [react(), ...(mode === 'single' ? [viteSingleFile()] : [serviceWorker()])],
+  plugins: [react(), identityAssets(mode === 'single'), ...(mode === 'single' ? [viteSingleFile()] : [serviceWorker()])],
   define: mode === 'single' ? { 'import.meta.env.VITE_TARGET': JSON.stringify('embed') } : {},
   build: mode === 'single' ? { outDir: 'dist-single', assetsInlineLimit: 100_000_000 } : {},
   test: {
