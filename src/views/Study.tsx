@@ -8,7 +8,7 @@ import { fileSlug } from '../lib/transfer'
 import { saveText } from '../components/save'
 import { fmtClock, fmtDateTime, fmtNum } from '../lib/format'
 import { addCycles, addDowntime, clearCycles, removeCycle, removeDowntime, setPlannedMinutes, toggleCycleGood } from '../store/actions'
-import { CycleChart, CycleLegend } from '../components/CycleChart'
+import { CycleReview } from '../components/CycleReview'
 import { useStore } from '../store/store'
 import { Confirm, Dialog, Field } from '../components/ui'
 import { toast } from '../components/toast'
@@ -339,10 +339,7 @@ export function Study({ r }: { r: Runoff }) {
           </div>
           <div className="panel-body stack">
             {s ? (
-              <>
-                <CycleChart cycles={r.study.cycles} target={r.targets.cycleTime} mean={s.mean} />
-                <CycleLegend />
-              </>
+              <CycleReview cycles={r.study.cycles} target={r.targets.cycleTime} mean={s.mean} />
             ) : (
               <div className="empty" style={{ padding: 28 }}>
                 <h3>No cycles yet</h3>

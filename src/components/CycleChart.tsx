@@ -18,13 +18,14 @@ interface Props {
   width?: number
   height?: number
   interactive?: boolean
+  highlightIndex?: number
 }
 
 /**
  * Run chart of individual cycle times, the way they are read in a run-at-rate:
  * every cycle in order, against the target and the running mean.
  */
-export function CycleChart({ cycles, target, mean, width: fixedWidth, height = 240, interactive = true }: Props) {
+export function CycleChart({ cycles, target, mean, width: fixedWidth, height = 240, interactive = true, highlightIndex }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(fixedWidth ?? 640)
   const [hover, setHover] = useState<number | null>(null)
@@ -63,6 +64,7 @@ export function CycleChart({ cycles, target, mean, width: fixedWidth, height = 2
   const { pad, ticks, x, y, plotH, xTicks } = geo
   const dense = cycles.length > 160
   const line = cycles.map((c, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(c.seconds).toFixed(1)}`).join('')
+  const highlight = highlightIndex !== undefined ? cycles[highlightIndex] : null
   const h = hover !== null ? cycles[hover] : null
 
   function onMove(e: React.PointerEvent<SVGRectElement>) {
@@ -120,6 +122,12 @@ export function CycleChart({ cycles, target, mean, width: fixedWidth, height = 2
           return <circle key={c.id} cx={cx} cy={cy} r={dense ? 3 : 4} fill={over ? 'var(--warn)' : 'var(--accent)'} stroke="var(--surface)" strokeWidth="2" />
         })}
 
+        {highlight && highlightIndex !== undefined && (
+          <g stroke="var(--ink)" strokeWidth="2" fill="none">
+            <line x1={x(highlightIndex)} x2={x(highlightIndex)} y1={y(highlight.seconds) + 9} y2={pad.t + plotH} strokeWidth="1" strokeDasharray="3 3" />
+            <circle cx={x(highlightIndex)} cy={y(highlight.seconds)} r="9" />
+          </g>
+        )}
         {interactive && h && hover !== null && (
           <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + plotH} stroke="var(--ink-3)" strokeWidth="1" />
         )}

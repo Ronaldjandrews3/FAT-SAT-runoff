@@ -7,6 +7,8 @@ import { protocolCsv, punchCsv } from '../lib/csv'
 import { fileSlug } from '../lib/transfer'
 import { fmtDate, fmtDateTime, fmtNum, fmtTrim, punchCode } from '../lib/format'
 import { CycleChart } from '../components/CycleChart'
+import { OverrunSummary } from '../components/CycleReview'
+import { cycleOverruns } from '../lib/overruns'
 import { PhotoImg } from '../components/Photos'
 import { STATUS_LABEL } from '../lib/labels'
 import { CAN_SAVE_FILES, saveText } from '../components/save'
@@ -111,6 +113,7 @@ export function Report({ r }: { r: Runoff }) {
             </p>
             <div className="report-chart">
               <CycleChart cycles={r.study.cycles} target={r.targets.cycleTime} mean={s.mean} interactive={false} height={200} />
+              <OverrunSummary analysis={cycleOverruns(r.study.cycles, r.targets.cycleTime)} />
             </div>
           </>
         ) : (
