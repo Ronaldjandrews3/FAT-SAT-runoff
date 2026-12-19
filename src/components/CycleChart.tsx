@@ -39,7 +39,7 @@ export function CycleChart({ cycles, target, mean, width: fixedWidth, height = 2
   }, [fixedWidth])
 
   const geo = useMemo(() => {
-    const pad = { l: 40, r: 74, t: 14, b: 28 }
+    const pad = { l: 40, r: 90, t: 14, b: 28 }
     const values = cycles.map((c) => c.seconds)
     const lo = Math.min(...values, target)
     const hi = Math.max(...values, target)
@@ -119,7 +119,7 @@ export function CycleChart({ cycles, target, mean, width: fixedWidth, height = 2
               </g>
             )
           }
-          return <circle key={c.id} cx={cx} cy={cy} r={dense ? 3 : 4} fill={over ? 'var(--warn)' : 'var(--accent)'} stroke="var(--surface)" strokeWidth="2" />
+          return <circle key={c.id} cx={cx} cy={cy} r={dense ? 3 : 4} fill={over ? 'var(--warn)' : 'var(--cycle-normal)'} stroke="var(--surface)" strokeWidth="2" />
         })}
 
         {highlight && highlightIndex !== undefined && (
@@ -136,7 +136,10 @@ export function CycleChart({ cycles, target, mean, width: fixedWidth, height = 2
         )}
       </svg>
       {interactive && h && hover !== null && (
-        <div className="chart-tip" style={{ left: `${(x(hover) / width) * 100}%`, top: `${y(h.seconds) - 10 + 8}px` }}>
+        <div className="chart-tip" style={{
+          left: `clamp(min(120px, 50%), ${(x(hover) / width) * 100}%, max(100% - 120px, 50%))`,
+          top: `${y(h.seconds) - 2}px`,
+        }}>
           Cycle {hover + 1} · <b>{fmtNum(h.seconds, 2)} s</b> · {!h.good ? 'Reject' : h.seconds > target ? 'Over target' : 'Within target'}
         </div>
       )}
@@ -147,7 +150,7 @@ export function CycleChart({ cycles, target, mean, width: fixedWidth, height = 2
 export function CycleLegend() {
   return (
     <div className="legend">
-      <span><i style={{ background: 'var(--accent)', borderRadius: '50%' }} />Within target</span>
+      <span><i style={{ background: 'var(--cycle-normal)', borderRadius: '50%' }} />Within target</span>
       <span><i style={{ background: 'var(--warn)', borderRadius: '50%' }} />Over target</span>
       <span><i style={{ background: 'var(--fail)' }} />Reject (×)</span>
       <span><i style={{ background: 'var(--ink)', height: 2, width: 14 }} />Target (dashed)</span>

@@ -7,19 +7,6 @@ import type { RunoffKind, RunoffPhase, Severity } from '../lib/types'
 import { SEVERITY_TEXT } from '../lib/labels'
 import { useToasts } from './toast'
 
-export function BrandMark() {
-  // A cell footprint seen from above: fenced square, robot base, and a part on the infeed.
-  return (
-    <svg className="brand-mark" viewBox="0 0 26 26" aria-hidden="true">
-      <rect x="1.5" y="1.5" width="23" height="23" rx="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M1.5 17.5h6" stroke="currentColor" strokeWidth="1.6" />
-      <circle cx="15" cy="11" r="4" fill="currentColor" />
-      <path d="M15 11l5.5 6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      <rect x="3.5" y="19.5" width="3" height="3" fill="currentColor" />
-    </svg>
-  )
-}
-
 export function KindBadge({ kind, large }: { kind: RunoffKind; large?: boolean }) {
   return (
     <span className={`kind kind-${kind}${large ? ' kind-lg' : ''}`} title={kind === 'FAT' ? 'Factory acceptance test' : 'Site acceptance test'}>

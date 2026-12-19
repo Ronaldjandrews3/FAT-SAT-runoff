@@ -2,7 +2,8 @@ import { ChevronRight, Monitor, Moon, Sun } from 'lucide-react'
 import { useStore } from './store/store'
 import { navigate, useRoute } from './router'
 import { useTheme, type ThemeChoice } from './theme'
-import { BrandMark, KindBadge, Toasts } from './components/ui'
+import { RaMark } from './identity/RaMark'
+import { KindBadge, Toasts } from './components/ui'
 import { Dashboard } from './views/Dashboard'
 import { NewRunoff } from './views/NewRunoff'
 import { Workspace } from './views/Workspace'
@@ -21,9 +22,9 @@ export function App() {
   return (
     <>
       <header className="app-header">
-        <div className={`app-header-inner${current || route.name === 'new' ? ' has-crumb' : ''}`}>
+        <div className="app-header-inner">
+          <RaMark />
           <button className="brand" onClick={() => navigate('/')} aria-label="Cell Runoff home">
-            <BrandMark />
             <span className="brand-name">Cell Runoff</span>
           </button>
           {current && (
