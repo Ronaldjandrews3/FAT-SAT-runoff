@@ -5,7 +5,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![Vite](https://img.shields.io/badge/Vite-8%20PWA%20%2B%20SingleFile-646CFF?logo=vite&logoColor=white)
-![Tests](https://img.shields.io/badge/Vitest-33%20passing-6E9F18?logo=vitest&logoColor=white)
+![Tests](https://img.shields.io/badge/Vitest-39%20passing-6E9F18?logo=vitest&logoColor=white)
 ![Standards](https://img.shields.io/badge/Standards-NFPA%2079%20%7C%20UL%20508A%20%7C%20ISO%2013849%20%7C%20ISO%2010218-0EA5E9)
 
 **Live Demo:** **[https://cell-runoff.vercel.app](https://cell-runoff.vercel.app)** *(zero login, offline-capable PWA, pre-loaded with 3 realistic industrial cell runoffs)*
@@ -78,7 +78,7 @@ flowchart TB
 | **Statistical Cycle Study & OEE** | Computes `n`, `mean`, `median`, `σ`, `p95`, good/reject counts, `PPH` throughput, `Availability`, `Performance`, `First-Pass Yield`, and `OEE = A × P × Q` from live stopwatch entries (`Space` good / `R` reject), manual inputs, or pasted PLC cycle logs (`src/lib/stats.ts`). |
 | **Resilient Offline Persistence** | Stores each runoff under an isolated IndexedDB key with debounced flushes, compresses attached photos to 1600 px JPEG, and synchronizes concurrent browser tabs via `BroadcastChannel` recipe replay so two tabs never clobber edits (`src/store/store.ts`). |
 | **Dual Offline Packaging** | Builds both a hosted **offline PWA** (`dist/` + content-hashed `sw.js` precaching locally bundled Barlow & IBM Plex Mono fonts) and a **self-contained single-file HTML bundle** (`dist-single/index.html`) for air-gapped shop-floor laptops. |
-| **Automated Verification** | **33 unit & integration tests across 7 Vitest suites** + **0 warnings / 0 errors across 47 files** under `oxlint` and strict TypeScript `tsc -b`. |
+| **Automated Verification** | **39 tests across 9 Vitest suites** + **0 warnings / 0 errors across 51 files** under `oxlint` and strict TypeScript `tsc -b`. |
 
 ---
 
@@ -95,7 +95,7 @@ Verify builds, linter, and tests:
 npm run build          # Hosted PWA build -> dist/ (with generated sw.js)
 npm run build:single   # Single self-contained offline HTML -> dist-single/index.html
 npm run lint           # oxlint (0 warnings, 0 errors)
-npm test               # Vitest suite (33 tests across 7 files)
+npm test               # Vitest suite (39 tests across 9 files)
 ```
 
 ---
@@ -106,9 +106,11 @@ Open **[https://cell-runoff.vercel.app](https://cell-runoff.vercel.app)** (or ru
 
 1. **Robotic Weld Cell 3 (`WC-03` — Active FAT):** GuardLogix 5580 safety PLC + 2× 6-axis arc welding robots.
    - Open **Protocol** to inspect NFPA 79 / UL 508A / ISO 13849 checks with recorded measured values (`0.04 Ω`, `350 MΩ`, `212 ms`) and try keyboard execution (`J`/`K` navigate, `P`/`F`/`N` record).
-   - Open **Cycle study** to inspect 64 recorded cycles, run chart, downtime log, and computed OEE against targets (press `Space` to log a live cycle or `R` to log a reject).
+   - Open **Cycle study** and compare the 66.7 s mean to the 68 s target. In **Time above target**, select cycle **#42** to move the marker from **#18** to the second spike. Those two cycles account for **65.1%** of the 28.03 s of excess time across nine overruns. Use **Next** to review the smaller delays. The overview and printable report include the same summary.
+   - Each bar shows a cycle’s share of all seconds above target. The total sums `max(0, cycle seconds − target seconds)` over all 64 cycles, including rejects. Faster cycles contribute zero. Use this breakdown to investigate variation. It does not estimate lost output, add downtime or affect OEE or sign-off.
+   - Press `Space` to start timing or log a good cycle, `R` to log a reject and `Esc` to stop.
    - Open **Punch list** to filter A/B/C severities (note open A-severity light curtain muting and robot recovery findings blocking acceptance) and see the live gate breakdown in **Sign-off**.
-2. **Case Packer Cell 1 (`CP-01` — Signed & Locked FAT):** CompactLogix 5380 cell signed off with exceptions by both Customer and Integrator — inspect the locked read-only banner, dual signatures, and printable commissioning package in **Report**.
+2. **Case Packer Cell 1 (`CP-01` — Signed & Locked FAT):** Select **Signed off** on the dashboard to find the CompactLogix 5380 cell signed off with exceptions by both Customer and Integrator — inspect the locked read-only banner, dual signatures, and printable commissioning package in **Report**.
 3. **Case Packer Cell 1 (`CP-01` — Active SAT):** Started directly from the signed FAT — inspect **Punch list** to see open FAT items automatically carried over with their `FAT P-001` / `FAT P-002` provenance tags.
 
 ---

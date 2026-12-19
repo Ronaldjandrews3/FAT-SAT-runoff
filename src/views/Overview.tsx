@@ -3,6 +3,8 @@ import { Check, Pencil, Plus, X } from 'lucide-react'
 import type { Runoff } from '../lib/types'
 import { countItems, isLocked, protocolCounts, punchCounts, signoffGates } from '../lib/readiness'
 import { studyResult } from '../lib/stats'
+import { cycleOverruns } from '../lib/overruns'
+import { OverrunSummary } from '../components/CycleReview'
 import { fmtDate, fmtDateTime, fmtNum, initials } from '../lib/format'
 import { addParticipant, removeParticipant } from '../store/actions'
 import { navigate, runoffPath } from '../router'
@@ -157,6 +159,11 @@ export function Overview({ r, onEdit }: { r: Runoff; onEdit?: () => void }) {
             <span className="spacer" />
             <button className="btn btn-sm" onClick={() => navigate(runoffPath(r.id, 'study'))}>Open cycle study</button>
           </div>
+          {result.stats && result.stats.overTarget > 0 && (
+            <div className="panel-body performance-overruns">
+              <OverrunSummary analysis={cycleOverruns(r.study.cycles, r.targets.cycleTime)} />
+            </div>
+          )}
           {result.stats ? (
             <div className="grid-clip"><div className="stat-grid">
               <PerfStat label="Mean cycle" value={result.stats.mean} unit="s" target={r.targets.cycleTime} better="low" />
